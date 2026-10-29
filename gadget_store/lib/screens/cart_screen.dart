@@ -1,10 +1,20 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../cart_manager.dart';
 
-class CartScreen extends StatelessWidget {
+class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
+
+  @override
+  State<CartScreen> createState() => _CartScreenState();
+}
+
+class _CartScreenState extends State<CartScreen> {
+  final _clearButtonKey = GlobalKey<_DodgingClearAllButtonState>();
 
   @override
   Widget build(BuildContext context) {
@@ -21,127 +31,299 @@ class CartScreen extends StatelessWidget {
               ),
             ],
           ),
-          body: items.isEmpty
-              ? const Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.shopping_cart_outlined,
-                        size: 80,
-                        color: Colors.grey,
-                      ),
-                      SizedBox(height: 16),
-                      Text(
-                        'Your cart is empty',
-                        style: TextStyle(fontSize: 20),
-                      ),
-                    ],
-                  ),
-                )
-              : Column(
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final screenSize = constraints.biggest;
+              return MouseRegion(
+                onHover: (event) => _clearButtonKey.currentState?._onHover(
+                  event.localPosition,
+                  screenSize,
+                ),
+                child: Stack(
                   children: [
-                    Expanded(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final item = items[index];
-                          return ListTile(
-                            key: ValueKey(item.name),
-                            leading: CircleAvatar(
-                              backgroundColor: item.color.withValues(
-                                alpha: .12,
-                              ),
-                              child: Icon(item.icon, color: item.color),
-                            ),
-                            title: Text(item.name),
-                            subtitle: Text(
-                              '${item.price.toStringAsFixed(0)} ₸ each',
-                            ),
-                            trailing: SizedBox(
-                              width: 170,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
+                    Positioned.fill(
+                      child: items.isEmpty
+                          ? const Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () =>
-                                        cart.decreaseQuantity(item),
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                    ),
+                                  Icon(
+                                    Icons.shopping_cart_outlined,
+                                    size: 80,
+                                    color: Colors.grey,
                                   ),
-                                  Text('${item.quantity}'),
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () =>
-                                        cart.increaseQuantity(item),
-                                    icon: const Icon(Icons.add_circle_outline),
-                                  ),
-                                  IconButton(
-                                    onPressed: () => cart.removeItem(item),
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      color: Colors.red,
-                                    ),
+                                  SizedBox(height: 16),
+                                  Text(
+                                    'Your cart is empty',
+                                    style: TextStyle(fontSize: 20),
                                   ),
                                 ],
                               ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            )
+                          : Column(
                               children: [
-                                const Text(
-                                  'Total',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
+                                Expanded(
+                                  child: ListView.separated(
+                                    padding: const EdgeInsets.all(12),
+                                    itemCount: items.length,
+                                    separatorBuilder: (_, __) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (context, index) {
+                                      final item = items[index];
+                                      return ListTile(
+                                        key: ValueKey(item.name),
+                                        leading: CircleAvatar(
+                                          backgroundColor: item.color
+                                              .withValues(alpha: .12),
+                                          child: Icon(
+                                            item.icon,
+                                            color: item.color,
+                                          ),
+                                        ),
+                                        title: Text(item.name),
+                                        subtitle: Text(
+                                          '${item.price.toStringAsFixed(0)} ₸ each',
+                                        ),
+                                        trailing: SizedBox(
+                                          width: 170,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.end,
+                                            children: [
+                                              IconButton(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                onPressed: () =>
+                                                    cart.decreaseQuantity(item),
+                                                icon: const Icon(
+                                                  Icons.remove_circle_outline,
+                                                ),
+                                              ),
+                                              Text('${item.quantity}'),
+                                              IconButton(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                onPressed: () =>
+                                                    cart.increaseQuantity(item),
+                                                icon: const Icon(
+                                                  Icons.add_circle_outline,
+                                                ),
+                                              ),
+                                              IconButton(
+                                                onPressed: () =>
+                                                    cart.removeItem(item),
+                                                icon: const Icon(
+                                                  Icons.delete_outline,
+                                                  color: Colors.red,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
-                                Text(
-                                  '${cart.total.toStringAsFixed(0)} ₸',
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.deepPurple,
+                                SafeArea(
+                                  top: false,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Text(
+                                              'Total',
+                                              style: TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${cart.total.toStringAsFixed(0)} ₸',
+                                              style: const TextStyle(
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.deepPurple,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 28),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 52,
+                                          child: ElevatedButton(
+                                            onPressed: () =>
+                                                ScaffoldMessenger.of(context)
+                                                  ..hideCurrentSnackBar()
+                                                  ..showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text(
+                                                        'Checkout coming soon!',
+                                                      ),
+                                                    ),
+                                                  ),
+                                            child: const Text(
+                                              'Proceed to Checkout',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: ElevatedButton(
-                                onPressed: () => ScaffoldMessenger.of(context)
-                                    .showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Checkout coming soon!'),
-                                      ),
-                                    ),
-                                child: const Text('Proceed to Checkout'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
+                    if (items.isNotEmpty)
+                      _DodgingClearAllButton(
+                        key: _clearButtonKey,
+                        screenSize: screenSize,
+                        onClear: cart.clearAll,
+                      ),
                   ],
                 ),
+              );
+            },
+          ),
         );
       },
+    );
+  }
+}
+
+class _DodgingClearAllButton extends StatefulWidget {
+  const _DodgingClearAllButton({
+    super.key,
+    required this.screenSize,
+    required this.onClear,
+  });
+
+  final Size screenSize;
+  final VoidCallback onClear;
+
+  @override
+  State<_DodgingClearAllButton> createState() => _DodgingClearAllButtonState();
+}
+
+class _DodgingClearAllButtonState extends State<_DodgingClearAllButton> {
+  static const _buttonWidth = 132.0;
+  static const _buttonHeight = 48.0;
+  static const _hintHeight = 18.0;
+  static const _widgetHeight = _buttonHeight + _hintHeight;
+  static const _edgePadding = 16.0;
+  static const _triggerRadius = _buttonWidth * 1.5;
+
+  final _random = math.Random();
+  Offset? _position;
+  bool _triggerArmed = true;
+
+  Offset _initialPosition(Size size) => Offset(
+    math.max(0, size.width - _buttonWidth - _edgePadding),
+    math.max(0, size.height - _widgetHeight - _edgePadding),
+  );
+
+  void _onHover(Offset pointerPosition, Size size) {
+    final position = _position ?? _initialPosition(size);
+    final center = position + const Offset(_buttonWidth / 2, _buttonHeight / 2);
+    final inInvisibleCircle =
+        (pointerPosition - center).distance <= _triggerRadius;
+
+    if (!inInvisibleCircle) {
+      _triggerArmed = true;
+      return;
+    }
+
+    // (гуд гейм) Невидимый круг диаметром в 3 раза больше кнопки запускает побег.
+    // Кнопка выбирает позицию по всему экрану; Ctrl останавливает её для нажатия.
+    if (!_triggerArmed || HardwareKeyboard.instance.isControlPressed) return;
+    _triggerArmed = false;
+    _dodge(pointerPosition, size, position);
+  }
+
+  void _dodge(Offset pointerPosition, Size size, Offset currentPosition) {
+    final maxLeft = math.max(0.0, size.width - _buttonWidth);
+    final maxTop = math.max(0.0, size.height - _widgetHeight);
+    Offset? destination;
+    var farthestDistance = -1.0;
+
+    for (var attempt = 0; attempt < 40; attempt++) {
+      final candidate = Offset(
+        _random.nextDouble() * maxLeft,
+        _random.nextDouble() * maxTop,
+      );
+      final candidateCenter =
+          candidate + const Offset(_buttonWidth / 2, _buttonHeight / 2);
+      final distance = (candidateCenter - pointerPosition).distance;
+      final movedEnough = (candidate - currentPosition).distance > 100;
+
+      if (distance > farthestDistance) {
+        farthestDistance = distance;
+        destination = candidate;
+      }
+      if (distance > _triggerRadius + 32 && movedEnough) {
+        destination = candidate;
+        break;
+      }
+    }
+
+    setState(() => _position = destination ?? Offset.zero);
+  }
+
+  void _press(BuildContext context) {
+    if (!HardwareKeyboard.instance.isControlPressed) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Hold Ctrl to catch the button 😄')),
+        );
+      return;
+    }
+    widget.onClear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxLeft = math.max(0.0, widget.screenSize.width - _buttonWidth);
+    final maxTop = math.max(0.0, widget.screenSize.height - _widgetHeight);
+    final savedPosition = _position ?? _initialPosition(widget.screenSize);
+    final position = Offset(
+      savedPosition.dx.clamp(0.0, maxLeft),
+      savedPosition.dy.clamp(0.0, maxTop),
+    );
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      left: position.dx,
+      top: position.dy,
+      width: _buttonWidth,
+      height: _widgetHeight,
+      child: Column(
+        children: [
+          SizedBox(
+            width: _buttonWidth,
+            height: _buttonHeight,
+            child: OutlinedButton.icon(
+              onPressed: () => _press(context),
+              icon: const Icon(Icons.delete_sweep_outlined),
+              label: const Text('Clear All'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red.shade700,
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                side: BorderSide(color: Colors.red.shade300),
+              ),
+            ),
+          ),
+          const Text(
+            'Hold Ctrl to catch it',
+            maxLines: 1,
+            style: TextStyle(fontSize: 10, color: Colors.grey),
+          ),
+        ],
+      ),
     );
   }
 }

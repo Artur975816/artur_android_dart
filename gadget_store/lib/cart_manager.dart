@@ -44,6 +44,11 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearAll() {
+    _items.clear();
+    notifyListeners();
+  }
+
   void increaseQuantity(CartItem item) {
     item.quantity++;
     notifyListeners();
