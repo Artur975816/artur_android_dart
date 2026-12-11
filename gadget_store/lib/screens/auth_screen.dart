@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
-import 'home_screen.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../auth_cubit.dart';
+
+import '../auth_manager.dart';
+import '../services/api_client.dart';
+import 'role_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -13,26 +19,23 @@ class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
   bool isLogin = true;
+  bool registering = false;
   bool acceptTerms = false;
   bool showPassword = false;
   bool showConfirmPassword = false;
-  String role = 'Student';
+  String role = 'Customer';
   String? termsError;
-
-  // Demo account stored only while the app is running.
-  static String? registeredEmail;
-  static String? registeredPassword;
-  static String? registeredName;
-  static String registeredRole = 'Student';
 
   @override
   void dispose() {
     _nameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -46,10 +49,21 @@ class _AuthScreenState extends State<AuthScreen> {
       termsError = null;
       _formKey.currentState?.reset();
       _nameController.clear();
+      _usernameController.clear();
       _emailController.clear();
       _passwordController.clear();
       _confirmPasswordController.clear();
     });
+  }
+
+  String? validateUsername(String? value) {
+    final username = value?.trim() ?? '';
+    if (username.isEmpty) return 'Username is required';
+    if (!isLogin) {
+      if (username.length < 3) return 'At least 3 characters';
+      if (username.contains(RegExp(r'\s'))) return 'No spaces allowed';
+    }
+    return null;
   }
 
   String? validateEmail(String? value) {
@@ -78,84 +92,90 @@ class _AuthScreenState extends State<AuthScreen> {
     return null;
   }
 
-  void submitForm() {
+  void _showMessage(String text, Color color) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          backgroundColor: color,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  Future<void> submitForm() async {
     FocusScope.of(context).unfocus();
 
     final isValid = _formKey.currentState!.validate();
+    final termsOk = isLogin || acceptTerms;
+    setState(() {
+      termsError = termsOk ? null : 'You must accept the terms to register';
+    });
+    if (!isValid || !termsOk) return;
 
-    if (!isLogin && !acceptTerms) {
-      setState(() {
-        termsError = 'You must accept the terms to register';
-      });
-    } else {
-      setState(() {
-        termsError = null;
-      });
-    }
-
-    if (!isValid) return;
-
+    final auth = context.read<AuthManager>();
+    final username = _usernameController.text.trim();
     if (isLogin) {
-      final email = _emailController.text.trim();
-      final password = _passwordController.text;
-
-      if (email != registeredEmail || password != registeredPassword) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Incorrect email or password. Register first if you do not have an account.',
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
-        return;
-      }
-
-      debugPrint('Login successful');
-      debugPrint('Email: $email');
-      debugPrint('Name: $registeredName');
-      debugPrint('Role: $registeredRole');
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
-      );
-
+      await context.read<AuthCubit>().login(username, _passwordController.text);
       return;
     }
-
-    if (!acceptTerms) return;
-
-    registeredName = _nameController.text.trim();
-    registeredEmail = _emailController.text.trim();
-    registeredPassword = _passwordController.text;
-    registeredRole = role;
-
-    debugPrint('Registration successful');
-    debugPrint('Name: $registeredName');
-    debugPrint('Email: $registeredEmail');
-    debugPrint('Role: $registeredRole');
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Registration successful! You can now log in.'),
-        backgroundColor: Colors.green,
-      ),
-    );
-
-    setState(() {
-      isLogin = true;
-      acceptTerms = false;
-      termsError = null;
-      _passwordController.clear();
-      _confirmPasswordController.clear();
-    });
+    setState(() => registering = true);
+    try {
+      await auth.register(
+        fullName: _nameController.text.trim(),
+        username: username,
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        role: role,
+      );
+      if (!mounted) return;
+      _showMessage(
+        'Registration successful! You can now log in.',
+        Colors.green,
+      );
+      setState(() {
+        isLogin = true;
+        acceptTerms = false;
+        termsError = null;
+        _nameController.clear();
+        _emailController.clear();
+        _passwordController.clear();
+        _confirmPasswordController.clear();
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _showMessage(e.message, Colors.red);
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage('Something went wrong. Please try again.', Colors.red);
+    } finally {
+      if (mounted) setState(() => registering = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    return BlocConsumer<AuthCubit, AuthState>(
+      listener: (context, state) {
+        if (state is AuthError) _showMessage(state.message, Colors.red);
+        if (state is AuthSuccess) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const RoleScreen()),
+          );
+        }
+      },
+      builder: (context, state) =>
+          _buildForm(registering || state is AuthLoading),
+    );
+  }
+
+  Widget _buildForm(bool busy) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F3FA),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? null
+          : const Color(0xFFF5F3FA),
       appBar: AppBar(title: const Text('User Account'), centerTitle: true),
       body: SafeArea(
         child: Center(
@@ -195,7 +215,20 @@ class _AuthScreenState extends State<AuthScreen> {
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.grey),
                         ),
-                        const SizedBox(height: 24),
+                        if (isLogin) ...[
+                          const SizedBox(height: 8),
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: () {
+                                _usernameController.text = 'emilys';
+                                _passwordController.text = 'emilyspass';
+                              },
+                              icon: const Icon(Icons.bolt, size: 18),
+                              label: const Text('Fill demo account (emilys)'),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
 
                         if (!isLogin) ...[
                           TextFormField(
@@ -217,17 +250,33 @@ class _AuthScreenState extends State<AuthScreen> {
                         ],
 
                         TextFormField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email',
-                            hintText: 'name@narxoz.kz',
-                            prefixIcon: Icon(Icons.email_outlined),
+                          controller: _usernameController,
+                          autocorrect: false,
+                          decoration: InputDecoration(
+                            labelText: isLogin
+                                ? 'Username or email'
+                                : 'Username',
+                            prefixIcon: Icon(Icons.alternate_email),
                             border: OutlineInputBorder(),
                           ),
-                          validator: validateEmail,
+                          validator: validateUsername,
                         ),
                         const SizedBox(height: 16),
+
+                        if (!isLogin) ...[
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: const InputDecoration(
+                              labelText: 'Email',
+                              hintText: 'name@narxoz.kz',
+                              prefixIcon: Icon(Icons.email_outlined),
+                              border: OutlineInputBorder(),
+                            ),
+                            validator: validateEmail,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
 
                         TextFormField(
                           controller: _passwordController,
@@ -289,7 +338,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           const SizedBox(height: 16),
 
                           DropdownButtonFormField<String>(
-                            value: role,
+                            initialValue: role,
                             decoration: const InputDecoration(
                               labelText: 'Select Role',
                               prefixIcon: Icon(Icons.badge_outlined),
@@ -297,16 +346,16 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             items: const [
                               DropdownMenuItem(
-                                value: 'Student',
-                                child: Text('Student'),
+                                value: 'Customer',
+                                child: Text('Покупатель'),
                               ),
                               DropdownMenuItem(
-                                value: 'Teacher',
-                                child: Text('Teacher'),
+                                value: 'Seller',
+                                child: Text('Продавец'),
                               ),
                               DropdownMenuItem(
-                                value: 'Developer',
-                                child: Text('Developer'),
+                                value: 'Courier',
+                                child: Text('Курьер'),
                               ),
                             ],
                             onChanged: (value) {
@@ -351,21 +400,30 @@ class _AuthScreenState extends State<AuthScreen> {
                         SizedBox(
                           height: 52,
                           child: ElevatedButton(
-                            onPressed: submitForm,
+                            onPressed: busy ? null : submitForm,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.deepPurple,
                               foregroundColor: Colors.white,
                             ),
-                            child: Text(
-                              isLogin ? 'Log In' : 'Register',
-                              style: const TextStyle(fontSize: 16),
-                            ),
+                            child: busy
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    isLogin ? 'Log In' : 'Register',
+                                    style: const TextStyle(fontSize: 16),
+                                  ),
                           ),
                         ),
                         const SizedBox(height: 12),
 
                         TextButton(
-                          onPressed: switchMode,
+                          onPressed: busy ? null : switchMode,
                           child: Text(
                             isLogin
                                 ? "Don't have an account? Register"
