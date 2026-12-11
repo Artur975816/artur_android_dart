@@ -1,12 +1,28 @@
-import 'dart:math';
+import 'lan_tools.dart';
+import '../services/lan_sync.dart';
 
+import 'dart:async';
+
+import '../providers/seller_catalog.dart';
+import 'orders_screen.dart';
+
+import 'package:flutter/foundation.dart';
+
+import '../auth_cubit.dart';
+import 'diary_screen.dart';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
+import '../auth_manager.dart';
 import '../cart_manager.dart';
+import '../models/product.dart';
+import '../services/api_service.dart';
+import '../widgets/product_image.dart';
 import 'auth_screen.dart';
 import 'cart_screen.dart';
 import 'product_detail_screen.dart';
+import 'vault_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -15,180 +31,219 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String searchQuery = '';
-  int _view = 0;
-  late final List<Map<String, dynamic>> _products = _createProducts();
+  final _api = ApiService();
 
-  List<Map<String, dynamic>> _createProducts() {
-    const bases = [
-      (
-        'Wireless Headphones',
-        24990.0,
-        Icons.headphones,
-        Colors.deepPurple,
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-      ),
-      (
-        'Smart Watch',
-        39990.0,
-        Icons.watch,
-        Colors.teal,
-        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
-      ),
-      (
-        'Smartphone',
-        199990.0,
-        Icons.smartphone,
-        Colors.blue,
-        'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=600&q=80',
-      ),
-      (
-        'Bluetooth Speaker',
-        14990.0,
-        Icons.speaker,
-        Colors.orange,
-        'https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?auto=format&fit=crop&w=600&q=80',
-      ),
-      (
-        'Laptop Pro',
-        549990.0,
-        Icons.laptop_mac,
-        Colors.indigo,
-        'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=600&q=80',
-      ),
-      (
-        'Wireless Earbuds',
-        19990.0,
-        Icons.earbuds,
-        Colors.pink,
-        'https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?auto=format&fit=crop&w=600&q=80',
-      ),
-      (
-        'Gaming Keyboard',
-        32990.0,
-        Icons.keyboard,
-        Colors.cyan,
-        'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=600&q=80',
-      ),
-      (
-        '4K Monitor',
-        179990.0,
-        Icons.monitor,
-        Colors.green,
-        'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=600&q=80',
-      ),
-    ];
-    final colors = bases.map((item) => item.$4).toList();
-    final products = <Map<String, dynamic>>[];
-    for (var i = 0; i < 32; i++) {
-      final base = bases[i % bases.length];
-      final generation = i ~/ bases.length;
-      products.add({
-        'id': 'product-$i',
-        'name': generation == 0 ? base.$1 : '${base.$1} ${generation + 1}',
-        'price': base.$2 * (1 + generation * .08),
-        'icon': base.$3,
-        'color': colors[i % colors.length],
-        'image': base.$5,
-        'rating': 4.4 + ((i * 7) % 6) / 10,
-        'badge': i % 4 == 0 ? 'BESTSELLER' : (i % 4 == 1 ? 'NEW' : 'POPULAR'),
+  List<Product> _products = [];
+  String? _selectedCategory; // null = All
+  String searchQuery = '';
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  int _view = 0;
+
+  // The 3 golden UI states: loading -> success -> error with retry
+  bool _isLoading = true;
+  String? _errorMessage;
+  int _requestId = 0; // ignores stale responses when filters change fast
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchProducts();
+  }
+
+  Future<void> _fetchProducts({bool showSpinner = true}) async {
+    final requestId = ++_requestId;
+    if (showSpinner) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
       });
     }
-    return products;
+    try {
+      final products = await _api.fetchProducts(category: _selectedCategory);
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _products = products;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || requestId != _requestId) return;
+      if (!showSpinner && _products.isNotEmpty) {
+        // Pull-to-refresh failed: keep old data, just tell the user.
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(e.message)));
+        return;
+      }
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.message;
+      });
+    }
   }
 
-  Future<void> _refresh() async {
-    await Future.delayed(const Duration(milliseconds: 1500));
-    final random = Random();
-    final item = {
-      'id': 'fresh-${DateTime.now().microsecondsSinceEpoch}',
-      'name': 'Fresh Gadget ${_products.length + 1}',
-      'price': 9900.0 + random.nextInt(100000),
-      'icon': Icons.fiber_new,
-      'color': Colors.green,
-      'image': '',
-      'rating': 4.8,
-      'badge': 'JUST ADDED',
-    };
+  Future<void> _refresh() => _fetchProducts(showSpinner: false);
+
+  void _retry() => _fetchProducts();
+
+  Future<void> _logout() async {
+    await context.read<AuthCubit>().logout();
     if (!mounted) return;
-    setState(() => _products.insert(0, item));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Catalog refreshed — a new gadget was added'),
-      ),
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const AuthScreen()),
+      (route) => false,
     );
   }
 
-  void _delete(int index) {
-    final product = _products[index];
-    setState(() => _products.removeAt(index));
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${product['name']} removed'),
-        action: SnackBarAction(
-          label: 'UNDO',
-          onPressed: () => setState(
-            () => _products.insert(index.clamp(0, _products.length), product),
-          ),
-        ),
-      ),
-    );
+  void _selectCategory(String? category) {
+    if (category == _selectedCategory) return;
+    setState(() => _selectedCategory = category);
+    _fetchProducts();
   }
 
-  void _openDetails(Map<String, dynamic> p) => Navigator.push(
+  void _openDetails(Product p) => Navigator.push(
     context,
-    MaterialPageRoute(
-      builder: (_) => ProductDetailScreen(
-        productName: p['name'],
-        price: '${(p['price'] as double).toStringAsFixed(0)} ₸',
-        icon: p['icon'],
-        color: p['color'],
-        imageUrl: p['image'],
-      ),
-    ),
+    MaterialPageRoute(builder: (_) => ProductDetailScreen(product: p)),
   );
 
-  void _addToCart(Map<String, dynamic> p) {
-    context.read<CartManager>().addItem(
-      name: p['name'],
-      price: p['price'],
-      icon: p['icon'],
-      color: p['color'],
-    );
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${p['name']} added to cart')));
+  void _addToCart(Product p) {
+    context.read<CartBloc>().add(AddProductEvent(p));
+  }
+
+  List<Product> _filter(List<Product> source) {
+    final q = searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return source;
+    return source
+        .where(
+          (p) =>
+              p.title.toLowerCase().contains(q) ||
+              p.brand.toLowerCase().contains(q),
+        )
+        .toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _products
-        .where(
-          (p) => (p['name'] as String).toLowerCase().contains(
-            searchQuery.trim().toLowerCase(),
-          ),
-        )
-        .toList();
+    final favorites = context.watch<FavoritesManager>();
+    final user = context.watch<AuthManager>().user;
     return Scaffold(
       appBar: AppBar(
-        title: InkWell(
-          onTap: () => Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const AuthScreen()),
-          ),
-          child: const Text('Gadget Store'),
-        ),
+        title: const Text('Gadget Store'),
         actions: [
-          Consumer<CartManager>(
-            builder: (context, cart, _) => IconButton(
-              tooltip: 'Cart (${cart.itemCount})',
+          if (kIsWeb ||
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS))
+            IconButton(
+              tooltip: 'Photo diary',
+              icon: const Icon(Icons.photo_library_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const DiaryScreen()),
+              ),
+            ),
+          PopupMenuButton<String>(
+            tooltip: 'Account',
+            icon: CircleAvatar(
+              radius: 14,
+              backgroundColor: Colors.deepPurple.withValues(alpha: .15),
+              child: Text(
+                (user?.fullName.isNotEmpty ?? false)
+                    ? user!.fullName[0].toUpperCase()
+                    : '?',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.deepPurple,
+                ),
+              ),
+            ),
+            onSelected: (value) {
+              if (value == 'wallet') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const WalletScreen()),
+                );
+              }
+              if (value == 'orders') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const OrdersScreen()),
+                );
+              }
+              if (value == 'logout') _logout();
+              if (value == 'vault') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const VaultScreen()),
+                );
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem<String>(
+                enabled: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      user?.fullName ?? 'Guest',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if ((user?.email ?? '').isNotEmpty)
+                      Text(user!.email, style: const TextStyle(fontSize: 12)),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              if (lanSyncEnabled)
+                const PopupMenuItem<String>(
+                  value: 'wallet',
+                  child: Text('Кошелёк'),
+                ),
+              const PopupMenuItem<String>(
+                value: 'orders',
+                child: Text('Мои заказы'),
+              ),
+              const PopupMenuItem<String>(
+                value: 'vault',
+                child: Row(
+                  children: [
+                    Icon(Icons.tune, size: 20),
+                    SizedBox(width: 12),
+                    Text('Notes & Settings'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    Icon(Icons.logout, size: 20),
+                    SizedBox(width: 12),
+                    Text('Log out'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          BlocBuilder<CartBloc, CartState>(
+            builder: (context, cart) => IconButton(
+              tooltip: 'Cart (${cart.count})',
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const CartScreen()),
               ),
               icon: Badge(
-                isLabelVisible: cart.itemCount > 0,
-                label: Text('${cart.itemCount}'),
+                isLabelVisible: cart.count > 0,
+                label: Text('${cart.count}'),
                 child: const Icon(Icons.shopping_cart_outlined),
               ),
             ),
@@ -208,17 +263,31 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${filtered.length} products • swipe left to remove',
+                  _view == 2
+                      ? '${_filter(favorites.products).length} saved'
+                      : _isLoading
+                      ? 'Loading...'
+                      : '${_filter(_products.map(context.watch<SellerCatalog>().resolve).toList()).length} products • pull down to refresh',
                   style: TextStyle(color: Colors.grey.shade600),
                 ),
                 const SizedBox(height: 12),
                 TextField(
-                  onChanged: (value) => setState(() => searchQuery = value),
+                  onChanged: (value) {
+                    _searchDebounce?.cancel();
+                    _searchDebounce = Timer(
+                      const Duration(milliseconds: 250),
+                      () {
+                        setState(() => searchQuery = value);
+                      },
+                    );
+                  },
                   decoration: InputDecoration(
                     hintText: 'Search products...',
                     prefixIcon: const Icon(Icons.search),
                     filled: true,
-                    fillColor: Colors.grey.shade100,
+                    fillColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                       borderSide: BorderSide.none,
@@ -228,24 +297,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _refresh,
-              child: filtered.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        SizedBox(height: 140),
-                        Center(child: Text('No products found')),
-                      ],
-                    )
-                  : _view == 2
-                  ? _favoritesView(filtered)
-                  : _view == 0
-                  ? _listView(filtered)
-                  : _gridView(filtered),
-            ),
-          ),
+          if (_view != 2) _categoryChips(),
+          Expanded(child: _body(favorites)),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -262,80 +315,150 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           NavigationDestination(
             icon: const Icon(Icons.favorite_border),
-            label: 'Saved (${context.watch<FavoritesManager>().names.length})',
+            label: 'Saved (${favorites.count})',
           ),
         ],
       ),
     );
   }
 
-  Widget _listView(List<Map<String, dynamic>> products) => ListView.separated(
-    physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.only(bottom: 12),
-    itemCount: products.length,
-    separatorBuilder: (_, __) => const Divider(height: 1, indent: 76),
-    itemBuilder: (context, index) {
-      final p = products[index];
-      final actualIndex = _products.indexOf(p);
-      return Dismissible(
-        key: ValueKey(p['id']),
-        direction: DismissDirection.endToStart,
-        background: Container(
-          color: Colors.red,
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.only(right: 24),
-          child: const Icon(Icons.delete, color: Colors.white),
+  Widget _categoryChips() => SizedBox(
+    height: 48,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: ChoiceChip(
+            label: const Text('All'),
+            selected: _selectedCategory == null,
+            onSelected: (_) => _selectCategory(null),
+          ),
         ),
-        onDismissed: (_) => _delete(actualIndex),
-        child: ListTile(
-          onTap: () => _openDetails(p),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 4,
+        for (final c in ApiService.categories)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: ChoiceChip(
+              label: Text(c.label),
+              selected: _selectedCategory == c.slug,
+              onSelected: (_) => _selectCategory(c.slug),
+            ),
           ),
-          leading: _thumbnail(p, 52),
-          title: Text(
-            p['name'],
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Row(
+      ],
+    ),
+  );
+
+  Widget _body(FavoritesManager favorites) {
+    // Saved tab works offline: favorites are stored on disk.
+    if (_view == 2) return _favoritesView(_filter(favorites.products));
+
+    // State 1: Loading
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+
+    // State 3: Error with Retry
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.star, size: 14, color: Colors.amber),
+              const Icon(Icons.wifi_off, size: 64, color: Colors.red),
+              const SizedBox(height: 12),
               Text(
-                ' ${(p['rating'] as double).toStringAsFixed(1)}  •  ${p['badge']}',
-                style: const TextStyle(fontSize: 11),
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 16),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _retry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry Connection'),
               ),
             ],
           ),
-          trailing: SizedBox(
-            width: 126,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '${(p['price'] as double).toStringAsFixed(0)} ₸',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.deepPurple,
-                  ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _addToCart(p),
-                  icon: const Icon(Icons.add_shopping_cart, size: 20),
-                ),
+        ),
+      );
+    }
+
+    // State 2: Success (with pull-to-refresh)
+    final catalog = context.watch<SellerCatalog>();
+    final filtered = _filter(_products.map(catalog.resolve).toList());
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: filtered.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [
+                SizedBox(height: 140),
+                Center(child: Text('No products found')),
               ],
+            )
+          : _view == 0
+          ? _listView(filtered)
+          : _gridView(filtered),
+    );
+  }
+
+  Widget _listView(List<Product> products) => ListView.separated(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: const EdgeInsets.only(bottom: 12),
+    itemCount: products.length,
+    separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
+    itemBuilder: (context, index) {
+      final p = products[index];
+      return ListTile(
+        onTap: () => _openDetails(p),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: _thumbnail(p, 56),
+        title: Text(
+          p.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Row(
+          children: [
+            const Icon(Icons.star, size: 14, color: Colors.amber),
+            Flexible(
+              child: Text(
+                ' ${p.rating.toStringAsFixed(1)}  •  ${p.categoryLabel}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11),
+              ),
             ),
+          ],
+        ),
+        trailing: SizedBox(
+          width: 84,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                p.priceLabel,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.deepPurple,
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Add to cart',
+                onPressed: () => _addToCart(p),
+                icon: const Icon(Icons.add_shopping_cart, size: 20),
+              ),
+            ],
           ),
         ),
       );
     },
   );
 
-  Widget _gridView(List<Map<String, dynamic>> products) => LayoutBuilder(
+  Widget _gridView(List<Product> products) => LayoutBuilder(
     builder: (context, constraints) {
       return GridView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -349,70 +472,68 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         itemBuilder: (context, index) {
           final p = products[index];
-          final actualIndex = _products.indexOf(p);
-          return Dismissible(
-            key: ValueKey(p['id']),
-            direction: DismissDirection.endToStart,
-            background: Container(
-              decoration: BoxDecoration(
-                color: Colors.red,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: 18),
-              child: const Icon(Icons.delete, color: Colors.white),
-            ),
-            onDismissed: (_) => _delete(actualIndex),
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _openDetails(p),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Align(alignment: Alignment.topLeft, child: _badge(p)),
-                      const SizedBox(height: 8),
-                      Expanded(child: _catalogPhoto(p)),
-                      Text(
-                        p['name'],
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+          return Card(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _openDetails(p),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Align(alignment: Alignment.topLeft, child: _badge(p)),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        padding: const EdgeInsets.all(6),
+                        child: Hero(
+                          tag: 'product_image_${p.id}',
+                          child: ProductImage(url: p.image),
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(Icons.star, color: Colors.amber, size: 15),
-                          Text(
-                            ' ${(p['rating'] as double).toStringAsFixed(1)}',
-                          ),
-                        ],
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              '${(p['price'] as double).toStringAsFixed(0)} ₸',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.deepPurple,
-                              ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      p.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.star, color: Colors.amber, size: 15),
+                        Text(' ${p.rating.toStringAsFixed(1)}'),
+                      ],
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            p.priceLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.deepPurple,
                             ),
                           ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _addToCart(p),
-                            icon: const Icon(Icons.add_shopping_cart, size: 20),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Add to cart',
+                          onPressed: () => _addToCart(p),
+                          icon: const Icon(Icons.add_shopping_cart, size: 20),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -422,54 +543,22 @@ class _HomeScreenState extends State<HomeScreen> {
     },
   );
 
-  Widget _thumbnail(Map<String, dynamic> p, double size) => Container(
+  Widget _thumbnail(Product p, double size) => Container(
     width: size,
     height: size,
+    padding: EdgeInsets.all(size * .08),
     decoration: BoxDecoration(
-      color: (p['color'] as Color).withValues(alpha: .12),
+      color: Colors.white,
+      border: Border.all(color: Colors.grey.shade200),
       borderRadius: BorderRadius.circular(12),
     ),
-    child: (p['image'] as String).isEmpty
-        ? Icon(p['icon'], color: p['color'], size: size * .52)
-        : ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: EdgeInsets.all(size * .08),
-              child: Image.network(
-                p['image'],
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) =>
-                    Icon(p['icon'], color: p['color'], size: size * .52),
-              ),
-            ),
-          ),
-  );
-
-  Widget _catalogPhoto(Map<String, dynamic> p) => Container(
-    width: double.infinity,
-    decoration: BoxDecoration(
-      color: (p['color'] as Color).withValues(alpha: .08),
-      borderRadius: BorderRadius.circular(14),
+    child: Hero(
+      tag: 'product_image_${p.id}',
+      child: ProductImage(url: p.image),
     ),
-    clipBehavior: Clip.antiAlias,
-    child: (p['image'] as String).isEmpty
-        ? Center(child: Icon(p['icon'], color: p['color'], size: 72))
-        : Padding(
-            padding: const EdgeInsets.all(4),
-            child: Image.network(
-              p['image'],
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) =>
-                  Center(child: Icon(p['icon'], color: p['color'], size: 72)),
-            ),
-          ),
   );
 
-  Widget _favoritesView(List<Map<String, dynamic>> products) {
-    final favorites = context.watch<FavoritesManager>();
-    final saved = products
-        .where((product) => favorites.contains(product['name'] as String))
-        .toList();
+  Widget _favoritesView(List<Product> saved) {
     if (saved.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -487,20 +576,20 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: saved.length,
-      separatorBuilder: (_, __) => const Divider(height: 1, indent: 76),
+      separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
       itemBuilder: (context, index) {
-        final product = saved[index];
+        final product = context.read<SellerCatalog>().resolve(saved[index]);
         return ListTile(
-          leading: _thumbnail(product, 52),
-          title: Text(product['name'] as String),
-          subtitle: Text(
-            '${(product['price'] as double).toStringAsFixed(0)} ₸',
+          leading: _thumbnail(product, 56),
+          title: Text(
+            product.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
+          subtitle: Text(product.priceLabel),
           trailing: IconButton(
             tooltip: 'Remove from favorites',
-            onPressed: () => context.read<FavoritesManager>().toggle(
-              product['name'] as String,
-            ),
+            onPressed: () => context.read<FavoritesManager>().toggle(product),
             icon: const Icon(Icons.favorite, color: Colors.red),
           ),
           onTap: () => _openDetails(product),
@@ -509,16 +598,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _badge(Map<String, dynamic> p) => Container(
+  Widget _badge(Product p) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
     decoration: BoxDecoration(
-      color: (p['color'] as Color).withValues(alpha: .12),
+      color: Colors.deepPurple.withValues(alpha: .12),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Text(
-      p['badge'],
-      style: TextStyle(
-        color: p['color'],
+      p.categoryLabel.toUpperCase(),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Colors.deepPurple,
         fontSize: 9,
         fontWeight: FontWeight.bold,
       ),

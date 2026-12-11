@@ -1,10 +1,15 @@
+import 'checkout_screen.dart';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 
 import '../cart_manager.dart';
+import '../widgets/product_image.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -18,8 +23,8 @@ class _CartScreenState extends State<CartScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<CartManager>(
-      builder: (context, cart, _) {
+    return BlocBuilder<CartBloc, CartState>(
+      builder: (context, cart) {
         final items = cart.items;
         return Scaffold(
           appBar: AppBar(
@@ -27,7 +32,7 @@ class _CartScreenState extends State<CartScreen> {
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 18),
-                child: Center(child: Text('${cart.itemCount} items')),
+                child: Center(child: Text('${cart.count} items')),
               ),
             ],
           ),
@@ -71,18 +76,21 @@ class _CartScreenState extends State<CartScreen> {
                                     itemBuilder: (context, index) {
                                       final item = items[index];
                                       return ListTile(
-                                        key: ValueKey(item.name),
-                                        leading: CircleAvatar(
-                                          backgroundColor: item.color
-                                              .withValues(alpha: .12),
-                                          child: Icon(
-                                            item.icon,
-                                            color: item.color,
+                                        key: ValueKey(item.id),
+                                        leading: SizedBox(
+                                          width: 48,
+                                          height: 48,
+                                          child: ProductImage(
+                                            url: item.imageUrl,
                                           ),
                                         ),
-                                        title: Text(item.name),
+                                        title: Text(
+                                          item.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                         subtitle: Text(
-                                          '${item.price.toStringAsFixed(0)} ₸ each',
+                                          '\$${item.price.toStringAsFixed(2)} each',
                                         ),
                                         trailing: SizedBox(
                                           width: 170,
@@ -93,8 +101,14 @@ class _CartScreenState extends State<CartScreen> {
                                               IconButton(
                                                 visualDensity:
                                                     VisualDensity.compact,
-                                                onPressed: () =>
-                                                    cart.decreaseQuantity(item),
+                                                onPressed: () => context
+                                                    .read<CartBloc>()
+                                                    .add(
+                                                      ChangeQuantityEvent(
+                                                        item.id,
+                                                        -1,
+                                                      ),
+                                                    ),
                                                 icon: const Icon(
                                                   Icons.remove_circle_outline,
                                                 ),
@@ -103,15 +117,26 @@ class _CartScreenState extends State<CartScreen> {
                                               IconButton(
                                                 visualDensity:
                                                     VisualDensity.compact,
-                                                onPressed: () =>
-                                                    cart.increaseQuantity(item),
+                                                onPressed: () => context
+                                                    .read<CartBloc>()
+                                                    .add(
+                                                      ChangeQuantityEvent(
+                                                        item.id,
+                                                        1,
+                                                      ),
+                                                    ),
                                                 icon: const Icon(
                                                   Icons.add_circle_outline,
                                                 ),
                                               ),
                                               IconButton(
-                                                onPressed: () =>
-                                                    cart.removeItem(item),
+                                                onPressed: () => context
+                                                    .read<CartBloc>()
+                                                    .add(
+                                                      RemoveProductEvent(
+                                                        item.id,
+                                                      ),
+                                                    ),
                                                 icon: const Icon(
                                                   Icons.delete_outline,
                                                   color: Colors.red,
@@ -142,7 +167,7 @@ class _CartScreenState extends State<CartScreen> {
                                               ),
                                             ),
                                             Text(
-                                              '${cart.total.toStringAsFixed(0)} ₸',
+                                              '\$${cart.totalPrice.toStringAsFixed(2)}',
                                               style: const TextStyle(
                                                 fontSize: 22,
                                                 fontWeight: FontWeight.bold,
@@ -156,19 +181,19 @@ class _CartScreenState extends State<CartScreen> {
                                           width: double.infinity,
                                           height: 52,
                                           child: ElevatedButton(
-                                            onPressed: () =>
-                                                ScaffoldMessenger.of(context)
-                                                  ..hideCurrentSnackBar()
-                                                  ..showSnackBar(
-                                                    const SnackBar(
-                                                      content: Text(
-                                                        'Checkout coming soon!',
-                                                      ),
-                                                    ),
-                                                  ),
-                                            child: const Text(
-                                              'Proceed to Checkout',
-                                            ),
+                                            onPressed: () {
+                                              final bloc = context
+                                                  .read<CartBloc>();
+                                              checkout(
+                                                context,
+                                                wallet: true,
+                                                summary: '${cart.count} items',
+                                                total: cart.totalPrice,
+                                                onConfirmed: () =>
+                                                    bloc.add(ClearCartEvent()),
+                                              );
+                                            },
+                                            child: const Text('Buy cart'),
                                           ),
                                         ),
                                       ],
@@ -182,7 +207,8 @@ class _CartScreenState extends State<CartScreen> {
                       _DodgingClearAllButton(
                         key: _clearButtonKey,
                         screenSize: screenSize,
-                        onClear: cart.clearAll,
+                        onClear: () =>
+                            context.read<CartBloc>().add(ClearCartEvent()),
                       ),
                   ],
                 ),
@@ -273,13 +299,12 @@ class _DodgingClearAllButtonState extends State<_DodgingClearAllButton> {
     setState(() => _position = destination ?? Offset.zero);
   }
 
+  PointerDeviceKind _pointerKind = PointerDeviceKind.mouse;
+
   void _press(BuildContext context) {
-    if (!HardwareKeyboard.instance.isControlPressed) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Hold Ctrl to catch the button 😄')),
-        );
+    if ((_pointerKind == PointerDeviceKind.mouse ||
+            _pointerKind == PointerDeviceKind.trackpad) &&
+        !HardwareKeyboard.instance.isControlPressed) {
       return;
     }
     widget.onClear();
@@ -306,21 +331,19 @@ class _DodgingClearAllButtonState extends State<_DodgingClearAllButton> {
           SizedBox(
             width: _buttonWidth,
             height: _buttonHeight,
-            child: OutlinedButton.icon(
-              onPressed: () => _press(context),
-              icon: const Icon(Icons.delete_sweep_outlined),
-              label: const Text('Clear All'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.red.shade700,
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                side: BorderSide(color: Colors.red.shade300),
+            child: Listener(
+              onPointerDown: (event) => _pointerKind = event.kind,
+              child: OutlinedButton.icon(
+                onPressed: () => _press(context),
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: const Text('Clear All'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  side: BorderSide(color: Colors.red.shade300),
+                ),
               ),
             ),
-          ),
-          const Text(
-            'Hold Ctrl to catch it',
-            maxLines: 1,
-            style: TextStyle(fontSize: 10, color: Colors.grey),
           ),
         ],
       ),
