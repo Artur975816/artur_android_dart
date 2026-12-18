@@ -3,7 +3,9 @@ import 'checkout_screen.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import '../widgets/product_share_sheet.dart';
+
 import 'package:provider/provider.dart';
 
 import '../providers/cart_manager.dart';
@@ -25,60 +27,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   Product get product => context.read<SellerCatalog>().resolve(widget.product);
 
-  String get _deepLink => 'narxoz://store/product/${product.id}';
-
   void _showShareSheet() {
+    final item = product;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheetContext) {
-        final scheme = Theme.of(sheetContext).colorScheme;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Share product',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              Text(product.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.link),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SelectableText(
-                        _deepLink,
-                        style: const TextStyle(fontFamily: 'monospace'),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Copy link',
-                      icon: const Icon(Icons.copy),
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: _deepLink));
-                        if (!sheetContext.mounted) return;
-                        Navigator.pop(sheetContext);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      isScrollControlled: true,
+      builder: (_) => ProductShareSheet(id: item.id, title: item.title),
     );
   }
 
@@ -95,7 +50,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         title: const Text('Product Details'),
         actions: [
           IconButton(
-            tooltip: 'Share',
+            tooltip: 'Поделиться товаром',
             icon: const Icon(Icons.share_outlined),
             onPressed: _showShareSheet,
           ),

@@ -34,6 +34,13 @@ def unread_message(db, order, user):
     return dict(row) if row else None
 
 
+def store_addresses():
+    addresses = {ipaddress.ip_address(row[4][0]) for row in
+                 socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    return [str(ip) for ip in sorted(addresses, reverse=True)
+            if ip.is_private and not (ip.is_loopback or ip.is_link_local or ip.is_unspecified)]
+
+
 class Handler(SimpleHTTPRequestHandler):
     def _reply(self, status, data):
         body = json.dumps(data).encode()
@@ -45,6 +52,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/api/share-hosts" and ipaddress.ip_address(self.client_address[0]).is_loopback:
+            return self._reply(200, {"hosts": store_addresses()})
         if not self.path.startswith("/api/"):
             return super().do_GET()
         self._api()
@@ -383,11 +392,8 @@ def main():
         if args.bind == "0.0.0.0" and args.port == 8082:
             threading.Thread(target=discovery, daemon=True).start()
         print(f"PC: http://127.0.0.1:{args.port}/Artur777/", flush=True)
-        addresses = {result[4][0] for result in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
-        for address in sorted(addresses):
-            ip = ipaddress.ip_address(address)
-            if ip.is_private and not ip.is_loopback and not ip.is_link_local:
-                print(f"Phone: http://{address}:{args.port}/Artur777/", flush=True)
+        for address in store_addresses():
+            print(f"Phone: http://{address}:{args.port}/Artur777/", flush=True)
         print("APK: Find server or enter the IPv4 shown above. Keep this window open.", flush=True)
         if args.open_browser:
             import webbrowser

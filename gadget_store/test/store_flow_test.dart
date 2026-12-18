@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -35,7 +36,13 @@ void main() {
 
   test('Only links to positive product IDs are accepted', () {
     expect(ProductLinks.parse(Uri.parse('narxoz://store/product/121')), 121);
+    final server = Uri.parse('http://192.168.8.212:8082/?other=1#/old');
+    final shared = ProductLinks.webLink(server, 121);
+    expect(shared.toString(), 'http://192.168.8.212:8082/?product=121');
+    expect(ProductLinks.parse(shared), 121);
     for (final link in [
+      'http://192.168.1.2:8082/?product=-7',
+      'http://192.168.1.2:8082/?product=5&product=6',
       'narxoz://other/product/1',
       'narxoz://store/product/0',
       'narxoz://store/product/12/path',
@@ -105,7 +112,9 @@ void main() {
             .element(demo)
             .read<ProductLinks>()
             .didPushRouteInformation(
-              RouteInformation(uri: Uri.parse('narxoz://store/product/121')),
+              RouteInformation(
+                uri: Uri.parse('http://192.168.1.5:8082/?product=121'),
+              ),
             );
         await tester.tap(demo);
         await tester.pump();
@@ -115,6 +124,35 @@ void main() {
         await tester.tap(find.text('Повторить'));
         await tester.pumpAndSettle();
         expect(find.byType(ProductDetailScreen), findsOneWidget);
+        final previous = lanServerAddress;
+        addTearDown(() => lanServerAddress = previous);
+        lanServerAddress = 'http://192.168.1.5:8082';
+        await tester.tap(find.byTooltip('Поделиться товаром'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('http://192.168.1.5:8082/?product=121'),
+          findsOneWidget,
+        );
+        final messenger = tester.binding.defaultBinaryMessenger;
+        String? copied;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'] as String;
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.tap(find.text('Скопировать ссылку'));
+        await tester.pumpAndSettle();
+        expect(copied, 'http://192.168.1.5:8082/?product=121');
+        expect(find.text('Ссылка скопирована'), findsOneWidget);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
         await tester.tap(find.textContaining('Add to Cart'));
         await tester.pumpAndSettle();
         await tester.pageBack();

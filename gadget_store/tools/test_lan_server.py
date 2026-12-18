@@ -41,6 +41,7 @@ class StoreFlow(unittest.TestCase):
         return self.request("login", body=credentials)["token"]
 
     def test_checkout_to_review(self):
+        self.assertIsInstance(self.request("share-hosts")["hosts"], list)
         seller, buyer, courier = map(self.account, ("Seller", "Customer", "Courier"))
         phone = dict(id=121, price=25.5, stock=2, title="Phone")
         self.request("catalog", courier, {"product": phone}, 403)
