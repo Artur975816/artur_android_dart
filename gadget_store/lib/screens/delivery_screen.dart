@@ -1,3 +1,4 @@
+import 'reviews_screen.dart';
 import 'lan_tools.dart';
 import '../services/lan_sync.dart';
 import '../services/api_client.dart';
@@ -95,7 +96,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(minWidth: double.infinity),
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
@@ -164,6 +165,20 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 if ((order?.refundCents ?? 0) > 0)
                   Text(
                     'Возврат в кошелёк: \$${(order!.refundCents / 100).toStringAsFixed(2)}',
+                  ),
+                if (canChat &&
+                    !widget.courierView &&
+                    order?.completedAt != null)
+                  FilledButton.icon(
+                    icon: const Icon(Icons.star_outline),
+                    label: const Text('Оценить продавца и курьера'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            WriteReviewsScreen(orderId: widget.orderId!),
+                      ),
+                    ),
                   ),
                 if (canChat)
                   OutlinedButton.icon(

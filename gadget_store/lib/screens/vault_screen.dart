@@ -64,7 +64,7 @@ class _VaultScreenState extends State<VaultScreen> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
+            constraints: const BoxConstraints(minWidth: double.infinity),
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [

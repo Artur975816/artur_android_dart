@@ -1,3 +1,5 @@
+import 'screens/lan_tools.dart';
+import 'screens/reviews_screen.dart';
 import 'services/product_links.dart';
 import 'services/lan_sync.dart';
 import 'models/product.dart';
@@ -124,7 +126,17 @@ class GadgetStoreApp extends StatelessWidget {
       scaffoldMessengerKey: _messenger,
       debugShowCheckedModeBanner: false,
       title: 'Gadget Store',
-      builder: (context, child) => DeliveryNoticeOverlay(child: child!),
+      builder: (context, child) => DeliveryNoticeOverlay(
+        child: child!,
+        openChat: (id, buyer) => _navigator.currentState?.push(
+          MaterialPageRoute(
+            builder: (_) => OrderChatScreen(orderId: id, buyer: buyer),
+          ),
+        ),
+        openReviews: (id) => _navigator.currentState?.push(
+          MaterialPageRoute(builder: (_) => WriteReviewsScreen(orderId: id)),
+        ),
+      ),
       theme: buildAppTheme(Brightness.light),
       darkTheme: buildAppTheme(Brightness.dark),
       themeMode: isDark ? ThemeMode.dark : ThemeMode.light,

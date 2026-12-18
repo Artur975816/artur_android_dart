@@ -122,7 +122,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             child: Center(
               child: Container(
                 width: double.infinity,
-                constraints: const BoxConstraints(maxWidth: 1100),
+                constraints: const BoxConstraints(minWidth: double.infinity),
                 margin: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 12,

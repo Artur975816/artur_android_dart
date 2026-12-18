@@ -1,3 +1,4 @@
+import '../providers/delivery_notices.dart';
 import '../services/local_wallet.dart';
 
 import 'dart:async';
@@ -129,6 +130,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
   late final Timer poll;
   late final String? token;
   List messages = [];
+  bool completed = false;
   String? seller;
   String? error;
   bool busy = false;
@@ -137,7 +139,9 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
   void initState() {
     super.initState();
     token = context.read<AuthManager>().accessToken;
-    unawaited(load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(load());
+    });
     poll = Timer.periodic(const Duration(seconds: 2), (_) => load());
   }
 
@@ -150,20 +154,34 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
 
   Future<void> load([String? message]) async {
     if (busy) return;
+    final visible =
+        ModalRoute.of(context)?.isCurrent == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!visible && message == null) return;
     busy = true;
     try {
       final result = await lanRequest(
         'chat',
         token: token,
-        data: {'id': widget.orderId, 'message': ?message},
+        data: {'id': widget.orderId, 'message': ?message, 'visible': visible},
       );
       if (!mounted) return;
       setState(() {
         messages = result['messages'] as List;
+        completed = result['completed'] == true;
         seller = result['seller'] as String?;
         error = null;
         if (message != null && input.text.trim() == message) input.clear();
       });
+      if (visible &&
+          messages.isNotEmpty &&
+          messages.last['id'] is int &&
+          context.read<AuthManager>().accessToken == token) {
+        context.read<DeliveryNotices>().readChat(
+          widget.orderId,
+          messages.last['id'] as int,
+        );
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
     } finally {
@@ -211,7 +229,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
     appBar: AppBar(
       title: const Text('Чат заказа'),
       actions: [
-        if (widget.buyer && seller == null)
+        if (widget.buyer && seller == null && !completed)
           IconButton(
             onPressed: invite,
             tooltip: 'Пригласить продавца',

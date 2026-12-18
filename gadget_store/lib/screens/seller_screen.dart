@@ -121,7 +121,7 @@ class _SellerScreenState extends State<SellerScreen> {
                     .toList();
                 return Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 960),
+                    constraints: const BoxConstraints.expand(),
                     child: Column(
                       children: [
                         Padding(

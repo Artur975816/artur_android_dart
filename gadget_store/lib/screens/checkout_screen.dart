@@ -201,7 +201,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: const BoxConstraints(minWidth: double.infinity),
           child: Form(
             key: form,
             child: ListView(

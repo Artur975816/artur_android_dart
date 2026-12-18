@@ -226,7 +226,9 @@ class _AuthScreenState extends State<AuthScreen> {
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width < 848 ? 490 : 980,
+                maxWidth: MediaQuery.sizeOf(context).width < 848
+                    ? 490
+                    : double.infinity,
               ),
               child: Card(
                 elevation: 0,
@@ -533,7 +535,15 @@ class _AccountLayout extends StatelessWidget {
       }
       return Row(
         children: [
-          Expanded(child: AspectRatio(aspectRatio: 1, child: photo)),
+          Expanded(
+            child: SizedBox(
+              height: (MediaQuery.sizeOf(context).height - 110).clamp(
+                520.0,
+                950.0,
+              ),
+              child: photo,
+            ),
+          ),
           Expanded(child: form),
         ],
       );

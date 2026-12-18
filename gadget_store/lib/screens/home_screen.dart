@@ -321,7 +321,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1240),
+          constraints: const BoxConstraints.expand(),
           child: Column(
             children: [
               Padding(
@@ -627,9 +627,9 @@ class _HomeScreenState extends State<HomeScreen> {
           sliver: SliverGrid.builder(
             itemCount: products.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: (MediaQuery.sizeOf(context).width / 185)
+              crossAxisCount: (MediaQuery.sizeOf(context).width / 230)
                   .floor()
-                  .clamp(2, 5),
+                  .clamp(2, 12),
               crossAxisSpacing: 10,
               mainAxisSpacing: 12,
               mainAxisExtent:

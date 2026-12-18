@@ -34,7 +34,7 @@ class CartScreen extends StatelessWidget {
           : SafeArea(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(minWidth: double.infinity),
                   child: Column(
                     children: [
                       Expanded(

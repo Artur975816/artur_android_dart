@@ -73,6 +73,10 @@ void main() {
   testWidgets(
     'Main entry: log in, add from catalog, clear by touch, see live count',
     (tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
       final client = MockClient(
@@ -101,11 +105,13 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         await tester.pumpAndSettle();
         expect(find.text('Test laptop'), findsOneWidget);
+        expect(tester.getSize(find.byType(CustomScrollView).first).width, 1920);
         await tester.tap(find.byIcon(Icons.add_shopping_cart).first);
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Cart (1)'));
         await tester.pumpAndSettle();
         expect(find.text('Test laptop'), findsOneWidget);
+        expect(tester.getSize(find.byType(ListView).first).width, 1920);
         await tester.tap(find.text('Очистить'));
         await tester.pumpAndSettle();
         await tester.pageBack();

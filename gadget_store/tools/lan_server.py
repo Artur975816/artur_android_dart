@@ -22,6 +22,18 @@ def digest(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 200_000).hex()
 
 
+def unread_message(db, order, user):
+    if user['role'] == 'Courier' and order['courier'] != user['username']:
+        return None
+    row = db.execute("""
+        SELECT id, sender, body, count(*) OVER () AS unread
+        FROM messages WHERE order_id=? AND sender<>?
+        AND id>coalesce((SELECT last_id FROM chat_reads WHERE order_id=? AND owner=?),0)
+        ORDER BY id DESC LIMIT 1""",
+        (order['id'], user['username'], order['id'], user['id'])).fetchone()
+    return dict(row) if row else None
+
+
 class Handler(SimpleHTTPRequestHandler):
     def _reply(self, status, data):
         body = json.dumps(data).encode()
@@ -153,8 +165,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return 409, {"error": "Отзывы доступны после подтверждения доставки"}
             target = data.get("target")
             stars, comment = data.get("stars"), data.get("comment")
-            if target not in ("courier", "seller") or not row[target] or type(stars) is not int or not 1 <= stars <= 5 or not isinstance(comment, str) or not 1 <= len(comment.strip()) <= 500:
-                return 400, {"error": "Выберите оценку и напишите отзыв"}
+            if (target not in ("courier", "seller") or (target == "courier" and not row[target])
+                    or type(stars) is not int or not 1 <= stars <= 5
+                    or not isinstance(comment, str) or len(comment.strip()) > 500):
+                return 400, {"error": "Выберите оценку от 1 до 5"}
             db.execute("""INSERT INTO reviews VALUES (?,?,?,?,?)
                 ON CONFLICT(order_id,target) DO UPDATE SET stars=excluded.stars,
                 comment=excluded.comment,updated=excluded.updated""",
@@ -173,7 +187,7 @@ class Handler(SimpleHTTPRequestHandler):
             seller = user["username"] == row["seller"]
             if path == "/api/invite-seller":
                 selected = db.execute("SELECT username FROM users WHERE username=? AND role='Seller'", (data["seller"],)).fetchone()
-                if not buyer or not selected or row["seller"] is not None:
+                if not buyer or not selected or row["seller"] is not None or json.loads(row["data"]).get("completedAt"):
                     return 403, {"error": "Seller unavailable"}
                 db.execute("UPDATE orders SET seller=? WHERE id=?", (selected[0], row["id"]))
                 return 200, {}
@@ -186,8 +200,13 @@ class Handler(SimpleHTTPRequestHandler):
                         raise ValueError()
                     db.execute("INSERT INTO messages(order_id,sender,body) VALUES (?,?,?)",
                                (row["id"], user["username"], message.strip()))
-                rows = db.execute("SELECT sender,body FROM messages WHERE order_id=? ORDER BY id DESC LIMIT 100", (row["id"],)).fetchall()
-                return 200, {"messages": [dict(msg) for msg in reversed(rows)], "seller": row["seller"]}
+                rows = db.execute("SELECT id,sender,body FROM messages WHERE order_id=? ORDER BY id DESC LIMIT 100", (row["id"],)).fetchall()
+                if rows and data.get("visible") is True:
+                    db.execute("""INSERT INTO chat_reads(order_id,owner,last_id) VALUES(?,?,?)
+                        ON CONFLICT(order_id,owner) DO UPDATE SET last_id=max(last_id,excluded.last_id)""",
+                        (row["id"], user["id"], rows[0]["id"]))
+                return 200, {"messages": [dict(msg) for msg in reversed(rows)], "seller": row["seller"],
+                             "completed": bool(json.loads(row["data"]).get("completedAt"))}
             if not courier:
                 return 403, {"error": "Only the assigned courier can complete delivery"}
             order = json.loads(row["data"])
@@ -208,6 +227,7 @@ class Handler(SimpleHTTPRequestHandler):
             else:
                 rows = db.execute("SELECT * FROM orders WHERE buyer=?", (user["id"],))
             return 200, {"orders": [{"id": r["id"], "order": json.loads(r["data"]),
+                                     "incoming": unread_message(db, r, user),
                                      "courier": r["courier"], "seller": r["seller"], "rating": r["rating"],
                                      "reviews": {review["target"]: {"stars": review["stars"], "comment": review["comment"]}
                                                  for review in db.execute("SELECT target,stars,comment FROM reviews WHERE order_id=?", (r["id"],))}
@@ -315,6 +335,9 @@ def initialize(database):
           CREATE TABLE IF NOT EXISTS rewards(owner INTEGER, code TEXT, PRIMARY KEY(owner,code));
           CREATE TABLE IF NOT EXISTS catalog(product_id INTEGER PRIMARY KEY, seller TEXT NOT NULL, data TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, order_id TEXT, sender TEXT, body TEXT);
+          CREATE INDEX IF NOT EXISTS messages_by_order ON messages(order_id,id);
+          CREATE TABLE IF NOT EXISTS chat_reads(order_id TEXT, owner INTEGER, last_id INTEGER,
+              PRIMARY KEY(order_id,owner));
         """)
         for table, column, definition in (
             ("users", "balance", "INTEGER NOT NULL DEFAULT 0"),

@@ -19,33 +19,34 @@ class WriteReviewsScreen extends StatelessWidget {
         children: [
           for (final (target, label, username) in [
             ('courier', 'Курьер', store.courierFor(orderId)),
-            ('seller', 'Продавец', store.sellerFor(orderId)),
+            ('seller', 'Продавец', store.sellerFor(orderId) ?? 'Gadget Store'),
           ])
             if (username != null)
               Card(
                 child: ListTile(
                   title: Text('$label · $username'),
-                  subtitle: Text(
-                    store.reviewFor(orderId, target)?.comment ??
-                        'Отзыва пока нет',
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.edit_outlined),
-                    tooltip: 'Написать или изменить отзыв',
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => _ReviewEditor(
-                        store: store,
-                        id: orderId,
-                        target: target,
-                        title: label,
-                      ),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _ReviewEditor(
+                      store: store,
+                      id: orderId,
+                      target: target,
+                      title: label,
                     ),
                   ),
+                  subtitle: Text(switch (store.reviewFor(orderId, target)) {
+                    null => 'Поставить оценку',
+                    final value => '${value.stars} ★ ${value.comment}',
+                  }),
+                  trailing: const Icon(Icons.chevron_right),
                 ),
               ),
           if (store.sellerFor(orderId) == null)
-            const ListTile(title: Text('Продавец не участвовал в этом заказе')),
+            const ListTile(
+              title: Text(
+                'У заказа нет отдельного продавца. Оценка останется у магазина.',
+              ),
+            ),
         ],
       ),
     );
@@ -68,7 +69,7 @@ class _ReviewEditor extends StatefulWidget {
 class _ReviewEditorState extends State<_ReviewEditor> {
   late final existing = widget.store.reviewFor(widget.id, widget.target);
   late final comment = TextEditingController(text: existing?.comment);
-  late int stars = existing?.stars ?? 5;
+  late int stars = existing?.stars ?? 0;
   bool busy = false;
   String? error;
 
@@ -79,10 +80,6 @@ class _ReviewEditorState extends State<_ReviewEditor> {
   }
 
   Future<void> save() async {
-    if (comment.text.trim().isEmpty) {
-      setState(() => error = 'Напишите отзыв');
-      return;
-    }
     setState(() {
       busy = true;
       error = null;
@@ -112,21 +109,36 @@ class _ReviewEditorState extends State<_ReviewEditor> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          DropdownButtonFormField<int>(
-            initialValue: stars,
-            decoration: const InputDecoration(labelText: 'Оценка'),
-            items: [
-              for (var value = 1; value <= 5; value++)
-                DropdownMenuItem(value: value, child: Text('$value ★')),
-            ],
-            onChanged: busy ? null : (value) => setState(() => stars = value!),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var value = 1; value <= 5; value++)
+                  IconButton(
+                    tooltip: 'Оценка $value',
+                    onPressed: busy
+                        ? null
+                        : () => setState(() => stars = value),
+                    icon: Icon(
+                      value <= stars ? Icons.star : Icons.star_outline,
+                      color: Colors.amber.shade700,
+                      size: 32,
+                    ),
+                  ),
+              ],
+            ),
           ),
+          const SizedBox(height: 12),
           TextField(
             controller: comment,
             enabled: !busy,
             maxLength: 500,
             maxLines: 3,
-            decoration: InputDecoration(labelText: 'Отзыв', errorText: error),
+            decoration: InputDecoration(
+              labelText: 'Комментарий (необязательно)',
+              errorText: error,
+            ),
           ),
         ],
       ),
@@ -137,7 +149,7 @@ class _ReviewEditorState extends State<_ReviewEditor> {
         child: const Text('Отмена'),
       ),
       FilledButton(
-        onPressed: busy ? null : save,
+        onPressed: busy || stars == 0 ? null : save,
         child: const Text('Сохранить'),
       ),
     ],

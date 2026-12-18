@@ -93,7 +93,33 @@ class StoreOrder {
   );
 }
 
+typedef ChatNotice = ({
+  String orderId,
+  int id,
+  String sender,
+  String body,
+  int count,
+});
+
 class DeliveryNotices extends ChangeNotifier {
+  final _incoming = <String, ChatNotice>{};
+  final _seenMessages = <String, int>{};
+  ChatNotice? get latestMessage {
+    final list = _incoming.values.toList()
+      ..sort((a, b) => b.id.compareTo(a.id));
+    return list.firstOrNull;
+  }
+
+  int get unreadCount => _incoming.values.fold(0, (n, m) => n + m.count);
+  void readChat(String orderId, int through) {
+    _seenMessages[orderId] = through;
+    final notice = _incoming[orderId];
+    if (notice != null && notice.id <= through) {
+      _incoming.remove(orderId);
+      notifyListeners();
+    }
+  }
+
   final _ready = <String, List<({String address, String id})>>{};
   final _timers = <String, Timer>{};
   final _announced = <String>{};
@@ -142,6 +168,8 @@ class DeliveryNotices extends ChangeNotifier {
   }
 
   void _sessionChanged() {
+    _incoming.clear();
+    _seenMessages.clear();
     connected = null;
     _remote.clear();
     _sellers.clear();
@@ -200,8 +228,21 @@ class DeliveryNotices extends ChangeNotifier {
     _reviews.clear();
     _courierByOrder.clear();
     _deliveryRatings.clear();
+    _incoming.clear();
     for (final row in response['orders'] as List) {
       final id = row['id'] as String;
+      if (row['incoming'] case final Map msg) {
+        final mid = msg['id'] as int;
+        if (mid > (_seenMessages[id] ?? 0)) {
+          _incoming[id] = (
+            orderId: id,
+            id: mid,
+            sender: msg['sender'] as String,
+            body: msg['body'] as String,
+            count: msg['unread'] as int,
+          );
+        }
+      }
       final order = StoreOrder.fromJson(row['order'] as Map<String, dynamic>);
       _remote[id] = order;
       if (row['seller'] case final String seller) _sellers[id] = seller;
@@ -476,6 +517,13 @@ class DeliveryNotices extends ChangeNotifier {
   String _receipt(String key, DateTime arrival) =>
       'seen_delivery:$key:${arrival.microsecondsSinceEpoch}';
   String? message(AuthUser user) => _ready[_key(user)]?.firstOrNull?.address;
+  String? reviewOrder(AuthUser user) {
+    final key = _ready[_key(user)]?.firstOrNull?.id;
+    if (key == null || !key.startsWith('lan_seen:')) return null;
+    final id = key.substring('lan_seen:'.length);
+    return _remote[id]?.completedAt != null ? id : null;
+  }
+
   Future<void> dismiss(AuthUser user) async {
     final queue = _ready[_key(user)];
     if (queue == null || queue.isEmpty) return;
@@ -497,16 +545,91 @@ class DeliveryNotices extends ChangeNotifier {
 }
 
 class DeliveryNoticeOverlay extends StatelessWidget {
-  const DeliveryNoticeOverlay({super.key, required this.child});
+  const DeliveryNoticeOverlay({
+    super.key,
+    required this.child,
+    required this.openChat,
+    required this.openReviews,
+  });
   final Widget child;
+  final void Function(String, bool) openChat;
+  final ValueChanged<String> openReviews;
   @override
   Widget build(BuildContext context) {
     final owner = context.watch<AuthManager>().user;
     final notices = context.watch<DeliveryNotices>();
     final address = owner == null ? null : notices.message(owner);
+    final review = owner == null ? null : notices.reviewOrder(owner);
+    final incoming = notices.latestMessage;
     return Stack(
       children: [
         child,
+        if (incoming != null && owner != null && address == null)
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 58,
+            right: 10,
+            child: _ChatPreview(
+              key: ValueKey(incoming.id),
+              onOpen: () =>
+                  openChat(incoming.orderId, owner.role == 'Customer'),
+              count: notices.unreadCount,
+              child: Material(
+                elevation: 6,
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(18),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () =>
+                      openChat(incoming.orderId, owner.role == 'Customer'),
+                  child: Container(
+                    constraints: BoxConstraints(
+                      maxWidth:
+                          MediaQuery.sizeOf(context).width
+                              .clamp(0, 344)
+                              .toDouble() -
+                          24,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Badge(
+                          label: Text('${notices.unreadCount}'),
+                          child: const Icon(Icons.chat_bubble_outline),
+                        ),
+                        const SizedBox(width: 14),
+                        Flexible(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${incoming.sender} · Чат заказа',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                incoming.body,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (address != null) ...[
           const Positioned.fill(child: ModalBarrier(color: Colors.black54)),
           Positioned.fill(
@@ -515,11 +638,23 @@ class DeliveryNoticeOverlay extends StatelessWidget {
                 child: AlertDialog(
                   icon: const Icon(Icons.check_circle_outline),
                   title: const Text('Заказ доставлен'),
-                  content: Text(address),
+                  content: Text(
+                    review == null
+                        ? address
+                        : '$address\n\nОцените продавца и курьера',
+                  ),
                   actions: [
+                    if (review != null)
+                      TextButton(
+                        onPressed: () => notices.dismiss(owner!),
+                        child: const Text('Позже'),
+                      ),
                     FilledButton(
-                      onPressed: () => notices.dismiss(owner!),
-                      child: const Text('Понятно'),
+                      onPressed: () {
+                        notices.dismiss(owner!);
+                        if (review != null) openReviews(review);
+                      },
+                      child: Text(review == null ? 'Понятно' : 'Оценить'),
                     ),
                   ],
                 ),
@@ -530,4 +665,49 @@ class DeliveryNoticeOverlay extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ChatPreview extends StatefulWidget {
+  const _ChatPreview({
+    super.key,
+    required this.child,
+    required this.count,
+    required this.onOpen,
+  });
+  final Widget child;
+  final int count;
+  final VoidCallback onOpen;
+  @override
+  State<_ChatPreview> createState() => _ChatPreviewState();
+}
+
+class _ChatPreviewState extends State<_ChatPreview> {
+  bool expanded = true;
+  late final Timer timer;
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer(
+      const Duration(seconds: 5),
+      () => setState(() => expanded = false),
+    );
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => expanded
+      ? widget.child
+      : IconButton.filledTonal(
+          tooltip: 'Непрочитанные сообщения',
+          onPressed: widget.onOpen,
+          icon: Badge(
+            label: Text('${widget.count}'),
+            child: const Icon(Icons.chat_outlined),
+          ),
+        );
 }
