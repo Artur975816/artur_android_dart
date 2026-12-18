@@ -97,8 +97,9 @@ class _AuthScreenState extends State<AuthScreen> {
     if (username.isEmpty) return 'Укажите логин';
     if (!isLogin) {
       if (username.length < 3) return 'Минимум 3 символа';
-      if (username.contains(RegExp(r'\s')))
+      if (username.contains(RegExp(r'\s'))) {
         return 'Логин должен быть без пробелов';
+      }
     }
     return null;
   }

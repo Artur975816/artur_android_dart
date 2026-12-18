@@ -71,7 +71,7 @@ class _CartScreenState extends State<CartScreen> {
                                   child: ListView.separated(
                                     padding: const EdgeInsets.all(12),
                                     itemCount: items.length,
-                                    separatorBuilder: (_, __) =>
+                                    separatorBuilder: (_, _) =>
                                         const Divider(height: 1),
                                     itemBuilder: (context, index) {
                                       final item = items[index];
@@ -187,6 +187,7 @@ class _CartScreenState extends State<CartScreen> {
                                               checkout(
                                                 context,
                                                 wallet: true,
+                                                items: cart.items,
                                                 summary: '${cart.count} items',
                                                 total: cart.totalPrice,
                                                 onConfirmed: () =>

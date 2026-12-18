@@ -96,11 +96,12 @@ class _ReviewEditorState extends State<_ReviewEditor> {
       );
       if (mounted) Navigator.pop(context);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           busy = false;
           error = 'Не удалось сохранить отзыв';
         });
+      }
     }
   }
 
@@ -182,13 +183,14 @@ class _ReceivedReviewsScreenState extends State<_ReceivedReviewsScreen> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snapshot.hasError)
+        if (snapshot.hasError) {
           return Center(
             child: FilledButton(
               onPressed: () => setState(() => reviews = load()),
               child: const Text('Повторить загрузку'),
             ),
           );
+        }
         final items = snapshot.data!['reviews'] as List;
         if (items.isEmpty) return const Center(child: Text('Отзывов пока нет'));
         return RefreshIndicator(

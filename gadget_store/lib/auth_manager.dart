@@ -134,8 +134,9 @@ class AuthManager extends ChangeNotifier {
       _refreshToken = await _read(_kRefresh);
       _user = AuthUser.fromJson(jsonDecode(rawUser) as Map<String, dynamic>);
 
-      if (lanSyncEnabled || access.startsWith('local-'))
+      if (lanSyncEnabled || access.startsWith('local-')) {
         return; // locally registered account
+      }
       await _validateWithServer();
     } catch (e) {
       debugPrint('Session restore failed: $e');
@@ -227,10 +228,11 @@ class AuthManager extends ChangeNotifier {
       return;
     }
 
-    if (_lanDemo)
+    if (_lanDemo) {
       throw const ApiException(
         'Проверьте имя пользователя и пароль локального аккаунта.',
       );
+    }
     try {
       final data = await requestJson(
         'POST',

@@ -127,7 +127,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           'Войдите как покупатель и повторите оформление.',
         );
       }
-      if (owner != null)
+      if (owner != null) {
         await notices!.addOrder(
           owner,
           order,
@@ -135,6 +135,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           wallet: paysWithWallet,
           code: promo.text.trim(),
         );
+      }
       final orderId = owner == null ? null : notices!.orderId(owner, order);
       if (!mounted) return;
       widget.onConfirmed?.call();
@@ -150,12 +151,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ),
       );
     } on ApiException catch (failure) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => error = failure.statusCode == 401
               ? 'Сессия истекла. Выйдите и снова войдите в аккаунт покупателя.'
               : 'Сервер не сохранил заказ. ${failure.message}',
         );
+      }
     } catch (_) {
       if (mounted) {
         setState(

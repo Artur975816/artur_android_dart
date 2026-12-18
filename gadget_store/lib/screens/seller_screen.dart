@@ -93,8 +93,9 @@ class _SellerScreenState extends State<SellerScreen> {
                   );
                 }
                 final items = snapshot.data!.map(catalog.resolve).toList();
-                if (items.isEmpty)
+                if (items.isEmpty) {
                   return const Center(child: Text('Карточек пока нет'));
+                }
                 final mine = items.where(
                   (item) => catalog.owner(item.id) == widget.user.username,
                 );

@@ -107,8 +107,9 @@ class SellerCatalog extends ChangeNotifier {
           {'seller': entry.seller, 'product': entry.product.toJson()},
       ]);
       final prefs = await SharedPreferences.getInstance();
-      if (!await prefs.setString(_key, raw))
+      if (!await prefs.setString(_key, raw)) {
         throw StateError('Unable to save product');
+      }
       _snapshot = raw;
       _products
         ..clear()

@@ -182,8 +182,9 @@ class DeliveryNotices extends ChangeNotifier {
       if (row['seller'] case final String seller) _sellers[id] = seller;
       if (row['reviews'] case final Map reviews) _reviews[id] = reviews;
 
-      if (row['courier'] case final String courier)
+      if (row['courier'] case final String courier) {
         _courierByOrder[id] = courier;
+      }
       if (row['rating'] case final int rating) _deliveryRatings[id] = rating;
       final deadline = order.manualDelivery
           ? order.completedAt
@@ -273,8 +274,9 @@ class DeliveryNotices extends ChangeNotifier {
         }
         account.value[index] = order;
         _courierByOrder[id] = courier.username;
-        if (previous.awaitingCourier)
+        if (previous.awaitingCourier) {
           _schedule(account.key, order.address, order.deliveryArrival!, id: id);
+        }
         notifyListeners();
         return;
       }
@@ -290,11 +292,13 @@ class DeliveryNotices extends ChangeNotifier {
         !order.delivered ||
         !_courierByOrder.containsKey(id) ||
         stars < 1 ||
-        stars > 5)
+        stars > 5) {
       return;
+    }
     final prefs = await SharedPreferences.getInstance();
-    if (!await prefs.setInt('rating:$id', stars))
+    if (!await prefs.setInt('rating:$id', stars)) {
       throw StateError('Save failed');
+    }
     _deliveryRatings[id] = stars;
     notifyListeners();
   }
@@ -389,13 +393,14 @@ class DeliveryNotices extends ChangeNotifier {
     bool wallet = false,
     String code = "",
   }) {
-    if (lanSyncEnabled)
+    if (lanSyncEnabled) {
       return _remoteWrite('orders', {
         'order': order.toJson(),
         'items': items.map((item) => item.toJson()).toList(),
         'wallet': wallet,
         'code': code,
       });
+    }
     final key = _key(owner);
     final write = _writes.then((_) async {
       await _reload();
@@ -409,13 +414,14 @@ class DeliveryNotices extends ChangeNotifier {
       }
       _orders[key] = updated;
       final deadline = order.deliveryArrival;
-      if (deadline != null)
+      if (deadline != null) {
         _schedule(
           key,
           order.address,
           deadline,
           id: _receipt(key, order.arrival),
         );
+      }
       notifyListeners();
     });
     _writes = write.then<void>((_) {}, onError: (Object _) {});

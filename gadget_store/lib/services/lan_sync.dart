@@ -21,8 +21,9 @@ Future<bool> saveLanServer(String address) async {
   if (uri == null ||
       !['http', 'https'].contains(uri.scheme) ||
       uri.host.isEmpty ||
-      uri.userInfo.isNotEmpty)
+      uri.userInfo.isNotEmpty) {
     return false;
+  }
   final prefs = await SharedPreferences.getInstance();
   if (!await prefs.setString(_serverKey, uri.origin)) return false;
   lanServerAddress = uri.origin;

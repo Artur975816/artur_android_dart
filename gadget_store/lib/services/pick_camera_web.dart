@@ -66,8 +66,9 @@ Future<XFile?> pickCamera(BuildContext context, ImagePicker picker) async {
               final video = preview;
               if (video == null ||
                   video.videoWidth == 0 ||
-                  video.videoHeight == 0)
+                  video.videoHeight == 0) {
                 return;
+              }
               final width = math.min(1080, video.videoWidth);
               final canvas = web.HTMLCanvasElement()
                 ..width = width

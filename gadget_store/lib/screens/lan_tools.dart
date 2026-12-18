@@ -140,7 +140,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
       final result = await lanRequest(
         'chat',
         token: token,
-        data: {'id': widget.orderId, if (message != null) 'message': message},
+        data: {'id': widget.orderId, 'message': ?message},
       );
       if (!mounted) return;
       setState(() {

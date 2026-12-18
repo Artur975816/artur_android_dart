@@ -39,8 +39,9 @@ class _BirdGameScreenState extends State<BirdGameScreen>
       lanToken = context.read<AuthManager>().accessToken;
       rewards = lanRequest('wallet', token: lanToken)
           .then<void>((data) {
-            if (mounted)
+            if (mounted) {
               setState(() => balance = (data['bonus'] as int) ~/ 100);
+            }
           })
           .catchError((Object _) {});
       return;
@@ -62,15 +63,17 @@ class _BirdGameScreenState extends State<BirdGameScreen>
               token: lanToken,
               data: {'reward': rewardId},
             );
-            if (mounted)
+            if (mounted) {
               setState(() => balance = (data['bonus'] as int) ~/ 100);
+            }
             return;
           }
           final prefs = await SharedPreferences.getInstance();
           await prefs.reload();
           final updated = (prefs.getInt(key) ?? 0) + 10;
-          if (!await prefs.setInt(key, updated))
+          if (!await prefs.setInt(key, updated)) {
             throw StateError('Bonus save failed');
+          }
           if (mounted) setState(() => balance = updated);
         })
         .catchError((Object error) {

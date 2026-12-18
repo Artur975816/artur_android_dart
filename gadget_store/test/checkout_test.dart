@@ -23,8 +23,9 @@ void main() {
       );
       Future<void> press(String label) async {
         final button = find.text(label);
-        if (button.evaluate().isEmpty)
+        if (button.evaluate().isEmpty) {
           await tester.scrollUntilVisible(button, 150);
+        }
         await tester.ensureVisible(button);
         await tester.tap(button);
         await tester.pumpAndSettle();

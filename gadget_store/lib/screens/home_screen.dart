@@ -470,7 +470,7 @@ class _HomeScreenState extends State<HomeScreen> {
     physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.only(bottom: 12),
     itemCount: products.length,
-    separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
+    separatorBuilder: (_, _) => const Divider(height: 1, indent: 84),
     itemBuilder: (context, index) {
       final p = products[index];
       return ListTile(
@@ -771,7 +771,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: saved.length,
-      separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 84),
       itemBuilder: (context, index) {
         final product = saved[index];
         return ListTile(
@@ -831,7 +831,7 @@ class _TopPicks extends StatelessWidget {
                     primary: false,
                     scrollDirection: Axis.horizontal,
                     itemCount: products.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
                     itemBuilder: (context, index) {
                       final product = products[index];
                       return SizedBox(

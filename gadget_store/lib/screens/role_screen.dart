@@ -72,8 +72,9 @@ class _CourierScreenState extends State<CourierScreen> {
       visible.sort((a, b) {
         final assignedA = store.courierFor(a.id) != null;
         final assignedB = store.courierFor(b.id) != null;
-        if (assignedA == assignedB)
+        if (assignedA == assignedB) {
           return b.order.arrival.compareTo(a.order.arrival);
+        }
         return assignedA ? -1 : 1;
       });
     }
@@ -167,8 +168,9 @@ class _CourierScreenState extends State<CourierScreen> {
                     }
                   }
                   if (!context.mounted ||
-                      store.courierFor(entry.id) != user.username)
+                      store.courierFor(entry.id) != user.username) {
                     return;
+                  }
                   Navigator.push(
                     context,
                     MaterialPageRoute(

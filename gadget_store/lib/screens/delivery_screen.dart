@@ -191,8 +191,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             try {
                               await store!.complete(widget.orderId!);
                             } on ApiException catch (e) {
-                              if (mounted)
+                              if (mounted) {
                                 setState(() => completionError = e.message);
+                              }
                             } finally {
                               if (mounted) setState(() => completing = false);
                             }

@@ -70,7 +70,7 @@ class SettingsManager extends ChangeNotifier {
   }
 }
 
-/// Notes list: the whole List<NoteItem> is saved as ONE JSON string.
+/// Stores the entire `List<NoteItem>` as one JSON string.
 class NotesManager extends ChangeNotifier {
   static const storageKey = 'saved_notes';
 
