@@ -1,11 +1,11 @@
 {
-    "name": "labo567",
-    "short_name": "labo567",
+    "name": "Gadget Store",
+    "short_name": "Gadget Store",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F5F3FA",
+    "theme_color": "#392578",
+    "description": "Gadget Store · Каталог техники и доставка",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
