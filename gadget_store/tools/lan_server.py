@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import hmac
 import json
+from contextlib import closing
 from datetime import datetime, timezone
 import secrets
 import sqlite3
@@ -46,7 +47,7 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(size)) if size else {}
             if not isinstance(data, dict):
                 raise ValueError()
-            with sqlite3.connect(self.server.database) as db:
+            with closing(sqlite3.connect(self.server.database)) as db, db:
                 db.row_factory = sqlite3.Row
                 db.execute("BEGIN IMMEDIATE")
                 status, response = self.dispatch(db, data)
@@ -96,6 +97,15 @@ class Handler(SimpleHTTPRequestHandler):
             product = data["product"]
             product_id, price = product["id"], product["price"]
             if type(product_id) is not int or type(price) not in (int, float) or not 0 <= price <= 1_000_000:
+                raise ValueError()
+            if product_id <= 0 or type(product["stock"]) is not int or product["stock"] < 0:
+                raise ValueError()
+            if not isinstance(product["title"], str) or not product["title"].strip():
+                raise ValueError()
+            for key in ("brand", "category", "description", "thumbnail"):
+                if not isinstance(product.get(key, ""), str):
+                    raise ValueError()
+            if type(product.get("rating", 0)) not in (int, float) or type(product.get("reviewCount", 0)) is not int:
                 raise ValueError()
             seller = user["username"]
             owner = db.execute("SELECT seller FROM catalog WHERE product_id=?", (product_id,)).fetchone()
@@ -214,19 +224,34 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0 <= total <= 100_000_000:
                 raise ValueError()
             items = data.get("items", [])
-            if not isinstance(items, list) or len(items) > 200:
+            if not isinstance(items, list) or not 1 <= len(items) <= 200:
                 raise ValueError()
             sellers = set()
+            seen = set()
+            subtotal = 0
+            updates = []
             for item in items:
                 if not isinstance(item, dict) or type(item.get("id")) is not int:
                     raise ValueError()
+                if item["id"] in seen or type(item["quantity"]) is not int or item["quantity"] <= 0:
+                    raise ValueError()
+                seen.add(item["id"])
+                if type(item["price"]) not in (int, float) or not 0 <= item["price"] <= 1_000_000:
+                    raise ValueError()
+                subtotal += item["price"] * item["quantity"]
                 product = db.execute("SELECT seller, data FROM catalog WHERE product_id=?",
                                      (item["id"],)).fetchone()
                 if product:
                     current = json.loads(product["data"])
                     if item["price"] != current["price"]:
                         return 409, {"error": "Цена изменилась. Вернитесь в корзину и проверьте сумму."}
+                    if item["quantity"] > current["stock"]:
+                        return 409, {"error": "Недостаточно товара. Проверьте количество в корзине."}
+                    current["stock"] -= item["quantity"]
+                    updates.append((json.dumps(current), item["id"]))
                     sellers.add(product["seller"])
+            if round(subtotal * 100) != total:
+                return 409, {"error": "Сумма заказа изменилась. Проверьте корзину."}
             seller = next(iter(sellers)) if len(sellers) == 1 else None
             code = str(data.get("code", "")).strip().upper()
             discounts = {"ARTUR20": 20, "WELCOME10": 10}
@@ -242,6 +267,7 @@ class Handler(SimpleHTTPRequestHandler):
                 db.execute("UPDATE users SET balance=balance-?, bonus=bonus-? WHERE id=?", (cash, bonus, user["id"]))
             if code:
                 db.execute("INSERT INTO coupons VALUES (?,?)", (user["id"], code))
+            db.executemany("UPDATE catalog SET data=? WHERE product_id=?", updates)
             order.update(startedAt=None, awaitingCourier=True, manualDelivery=True,
                          etaSeconds=max(1, min(400, int(order.get("etaSeconds", 400)))),
                          paidCents=paid, total=paid / 100)
@@ -271,14 +297,9 @@ class Handler(SimpleHTTPRequestHandler):
         return 404, {"error": "Unknown endpoint"}
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--bind", default="127.0.0.1")
-    parser.add_argument("--port", default=8082, type=int)
-    parser.add_argument("--database", required=True, type=Path)
-    args = parser.parse_args()
-    args.database.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(args.database) as db:
+def initialize(database):
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(database)) as db, db:
         db.executescript("""
           CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE,
               salt TEXT, hash TEXT, role TEXT, name TEXT, email TEXT);
@@ -304,6 +325,15 @@ def main():
         db.execute("INSERT OR IGNORE INTO users(username,salt,hash,role,name,email) VALUES (?,?,?,?,?,?)",
                    ("student@narxoz.kz", "ad12bdc161250673", digest("123456", "ad12bdc161250673"),
                     "Customer", "Student", "student@narxoz.kz"))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--port", default=8082, type=int)
+    parser.add_argument("--database", required=True, type=Path)
+    args = parser.parse_args()
+    initialize(args.database)
     root = Path(__file__).resolve().parents[1] / "build" / "web"
     if not (root / "index.html").is_file():
         parser.error(f"Missing web build at {root}")
