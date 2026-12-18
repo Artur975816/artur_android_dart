@@ -106,7 +106,7 @@ void main() {
         await tester.tap(find.byTooltip('Cart (1)'));
         await tester.pumpAndSettle();
         expect(find.text('Test laptop'), findsOneWidget);
-        await tester.tap(find.text('Clear All'));
+        await tester.tap(find.text('Очистить'));
         await tester.pumpAndSettle();
         await tester.pageBack();
         await tester.pumpAndSettle();

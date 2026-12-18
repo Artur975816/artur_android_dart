@@ -272,7 +272,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Chip(
                       label: Text(product.categoryLabel),
@@ -281,20 +283,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       ),
                       side: BorderSide.none,
                     ),
-                    if (product.brand.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Chip(
-                          label: Text(
-                            product.brand,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          backgroundColor: scheme.surfaceContainerHighest,
-                          side: BorderSide.none,
+                    if (product.brand.isNotEmpty)
+                      Chip(
+                        label: Text(
+                          product.brand,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                        backgroundColor: scheme.surfaceContainerHighest,
+                        side: BorderSide.none,
                       ),
-                    ],
-                    const Spacer(),
                     Text(
                       product.stock > 0
                           ? 'In stock: ${product.stock}'
