@@ -127,7 +127,10 @@ class _SellerScreenState extends State<SellerScreen> {
                         ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Row(
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 12,
                             children: [
                               FilterChip(
                                 label: Text('Мои товары · ${mine.length}'),
@@ -135,7 +138,6 @@ class _SellerScreenState extends State<SellerScreen> {
                                 onSelected: (value) =>
                                     setState(() => onlyMine = value),
                               ),
-                              const Spacer(),
                               Text('Найдено: ${matches.length}'),
                             ],
                           ),
