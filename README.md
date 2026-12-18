@@ -1,5 +1,7 @@
 # Gadget Store
 
+[Технический отчёт](gadget_store/docs/project/README.md) · [Все файлы](gadget_store/docs/project/Files.md) · [Построчный разбор](gadget_store/docs/project/Code.html) · [Презентация на 8 слайдов](gadget_store/docs/project/Gadget-Store.pptx)
+
 Учебный магазин техники на Flutter. Покупатель собирает корзину, продавец обновляет цены и остатки, курьер видит новые заказы и подтверждает доставку. Для совместной демонстрации достаточно компьютера с Python и устройств в одной локальной сети.
 
 <p>
