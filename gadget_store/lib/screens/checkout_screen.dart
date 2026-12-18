@@ -5,6 +5,7 @@ import '../services/lan_sync.dart';
 import 'package:provider/provider.dart';
 
 import '../auth_manager.dart';
+import '../cart_manager.dart';
 import '../delivery_notices.dart';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ Future<void> checkout(
   BuildContext context, {
   required String summary,
   required double total,
+  List<CartItem> items = const [],
   VoidCallback? onConfirmed,
   bool wallet = false,
 }) => Navigator.of(context).push<void>(
@@ -24,6 +26,7 @@ Future<void> checkout(
     builder: (_) => CheckoutScreen(
       summary: summary,
       total: total,
+      items: items,
       onConfirmed: onConfirmed,
       wallet: wallet,
     ),
@@ -35,11 +38,13 @@ class CheckoutScreen extends StatefulWidget {
     super.key,
     required this.summary,
     required this.total,
+    this.items = const [],
     this.onConfirmed,
     this.wallet = false,
   });
   final String summary;
   final double total;
+  final List<CartItem> items;
   final VoidCallback? onConfirmed;
   final bool wallet;
   @override
@@ -126,6 +131,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         await notices!.addOrder(
           owner,
           order,
+          items: widget.items,
           wallet: paysWithWallet,
           code: promo.text.trim(),
         );

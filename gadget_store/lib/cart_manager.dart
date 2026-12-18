@@ -66,6 +66,11 @@ final class ChangeQuantityEvent extends CartEvent {
   ChangeQuantityEvent(this.productId, this.delta);
 }
 
+final class UpdateCartProducts extends CartEvent {
+  final Map<int, Product> products;
+  UpdateCartProducts(this.products);
+}
+
 final class ClearCartEvent extends CartEvent {}
 
 class CartState extends Equatable {
@@ -110,6 +115,23 @@ class CartBloc extends Bloc<CartEvent, CartState> {
         CartState(state.items.where((item) => item.id != event.productId)),
       ),
     );
+    on<UpdateCartProducts>((event, emit) {
+      emit(
+        CartState(
+          state.items.map((item) {
+            final product = event.products[item.id];
+            if (product == null) return item;
+            return CartItem(
+              id: item.id,
+              name: product.title,
+              price: product.price,
+              imageUrl: product.image,
+              quantity: item.quantity,
+            );
+          }),
+        ),
+      );
+    });
     on<ClearCartEvent>((event, emit) => emit(CartState([])));
   }
 

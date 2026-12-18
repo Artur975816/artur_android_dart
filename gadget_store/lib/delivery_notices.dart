@@ -1,3 +1,4 @@
+import 'cart_manager.dart';
 import 'services/lan_sync.dart';
 import 'services/delivery_service.dart';
 
@@ -384,12 +385,14 @@ class DeliveryNotices extends ChangeNotifier {
   Future<void> addOrder(
     AuthUser owner,
     StoreOrder order, {
+    List<CartItem> items = const [],
     bool wallet = false,
     String code = "",
   }) {
     if (lanSyncEnabled)
       return _remoteWrite('orders', {
         'order': order.toJson(),
+        'items': items.map((item) => item.toJson()).toList(),
         'wallet': wallet,
         'code': code,
       });

@@ -5,21 +5,24 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/product.dart';
+import '../services/lan_sync.dart';
 
 class SellerCatalog extends ChangeNotifier {
   static const _key = 'seller_catalog_v1';
   final _products = <int, ({String seller, Product product})>{};
 
   Product resolve(Product product) => _products[product.id]?.product ?? product;
+  Product? updatedProduct(int id) => _products[id]?.product;
   String? owner(int id) => _products[id]?.seller;
 
   Timer? _poll;
   String? _snapshot;
   bool _saving = false;
+  bool _refreshing = false;
 
   Future<void> load({bool watch = false}) async {
-    await _reload();
-    if (!watch) return;
+    if (!lanSyncEnabled) await _reload();
+    if (!watch && !lanSyncEnabled) return;
     _poll ??= Timer.periodic(const Duration(seconds: 2), (_) async {
       try {
         await _reload();
@@ -36,9 +39,23 @@ class SellerCatalog extends ChangeNotifier {
   }
 
   Future<void> _reload() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-    final raw = prefs.getString(_key);
+    if (_refreshing || _saving) return;
+    _refreshing = true;
+    try {
+      if (lanSyncEnabled) {
+        final response = await lanRequest('catalog');
+        _apply(jsonEncode(response['products']));
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        _apply(prefs.getString(_key));
+      }
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  void _apply(String? raw) {
     if (_saving || raw == _snapshot) return;
     final loaded = <int, ({String seller, Product product})>{};
     try {
@@ -63,7 +80,16 @@ class SellerCatalog extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> save(String seller, Product product) async {
+  Future<void> save(String seller, Product product, {String? token}) async {
+    if (lanSyncEnabled) {
+      await lanRequest(
+        'catalog',
+        token: token,
+        data: {'product': product.toJson()},
+      );
+      await _reload();
+      return;
+    }
     if (_saving) throw StateError('Another save is in progress');
     await _reload();
     final previous = _products[product.id];

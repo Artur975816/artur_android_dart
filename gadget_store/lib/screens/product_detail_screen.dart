@@ -353,6 +353,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         context,
                         summary: product.title,
                         total: product.price,
+                        items: [
+                          CartItem(
+                            id: product.id,
+                            name: product.title,
+                            price: product.price,
+                            imageUrl: product.image,
+                          ),
+                        ],
                       ),
                 child: const Text('Buy now'),
               ),

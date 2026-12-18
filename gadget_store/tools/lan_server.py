@@ -79,11 +79,32 @@ class Handler(SimpleHTTPRequestHandler):
             db.execute("INSERT INTO sessions VALUES (?,?,?)", (token, row["id"], time.time() + 86400))
             return 200, {"token": token, "user": {"id": row["id"], "username": row["username"],
                          "firstName": row["name"], "email": row["email"], "role": row["role"]}}
+        if path == "/api/catalog" and self.command == "GET":
+            rows = db.execute("SELECT seller, data FROM catalog ORDER BY product_id")
+            return 200, {"products": [
+                {"seller": row["seller"], "product": json.loads(row["data"])}
+                for row in rows
+            ]}
         token = self.headers.get("Authorization", "").removeprefix("Bearer ")
         user = db.execute("""SELECT users.* FROM sessions JOIN users ON users.id=sessions.owner
                              WHERE token=? AND expires>?""", (token, time.time())).fetchone()
         if not user:
             return 401, {"error": "Log in again"}
+        if path == "/api/catalog" and self.command == "POST":
+            if user["role"] != "Seller":
+                return 403, {"error": "Seller role required"}
+            product = data["product"]
+            product_id, price = product["id"], product["price"]
+            if type(product_id) is not int or type(price) not in (int, float) or not 0 <= price <= 1_000_000:
+                raise ValueError()
+            seller = user["username"]
+            owner = db.execute("SELECT seller FROM catalog WHERE product_id=?", (product_id,)).fetchone()
+            if owner and owner["seller"] != seller:
+                return 409, {"error": "Product belongs to another seller"}
+            db.execute("""INSERT INTO catalog VALUES (?,?,?)
+                          ON CONFLICT(product_id) DO UPDATE SET data=excluded.data""",
+                       (product_id, seller, json.dumps(product)))
+            return 200, {}
         if path == "/api/logout" and self.command == "POST":
             db.execute("DELETE FROM sessions WHERE token=?", (token,))
             return 200, {}
@@ -192,6 +213,21 @@ class Handler(SimpleHTTPRequestHandler):
             total = round(float(order["total"]) * 100)
             if not 0 <= total <= 100_000_000:
                 raise ValueError()
+            items = data.get("items", [])
+            if not isinstance(items, list) or len(items) > 200:
+                raise ValueError()
+            sellers = set()
+            for item in items:
+                if not isinstance(item, dict) or type(item.get("id")) is not int:
+                    raise ValueError()
+                product = db.execute("SELECT seller, data FROM catalog WHERE product_id=?",
+                                     (item["id"],)).fetchone()
+                if product:
+                    current = json.loads(product["data"])
+                    if item["price"] != current["price"]:
+                        return 409, {"error": "Цена изменилась. Вернитесь в корзину и проверьте сумму."}
+                    sellers.add(product["seller"])
+            seller = next(iter(sellers)) if len(sellers) == 1 else None
             code = str(data.get("code", "")).strip().upper()
             discounts = {"ARTUR20": 20, "WELCOME10": 10}
             if code and (code not in discounts or db.execute(
@@ -209,8 +245,8 @@ class Handler(SimpleHTTPRequestHandler):
             order.update(startedAt=None, awaitingCourier=True, manualDelivery=True,
                          etaSeconds=max(1, min(400, int(order.get("etaSeconds", 400)))),
                          paidCents=paid, total=paid / 100)
-            db.execute("INSERT INTO orders(id,buyer,data) VALUES (?,?,?)",
-                       (order_id, user["id"], json.dumps(order)))
+            db.execute("INSERT INTO orders(id,buyer,data,seller) VALUES (?,?,?,?)",
+                       (order_id, user["id"], json.dumps(order), seller))
             return 201, {}
         if path == "/api/claim" and self.command == "POST" and user["role"] == "Courier":
             row = db.execute("SELECT * FROM orders WHERE id=?", (data["id"],)).fetchone()
@@ -255,6 +291,7 @@ def main():
               comment TEXT, updated REAL, PRIMARY KEY(order_id,target));
           CREATE TABLE IF NOT EXISTS coupons(owner INTEGER, code TEXT, PRIMARY KEY(owner,code));
           CREATE TABLE IF NOT EXISTS rewards(owner INTEGER, code TEXT, PRIMARY KEY(owner,code));
+          CREATE TABLE IF NOT EXISTS catalog(product_id INTEGER PRIMARY KEY, seller TEXT NOT NULL, data TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, order_id TEXT, sender TEXT, body TEXT);
         """)
         for table, column, definition in (

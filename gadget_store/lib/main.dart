@@ -1,4 +1,5 @@
 import 'services/lan_sync.dart';
+import 'models/product.dart';
 import 'providers/seller_catalog.dart';
 import 'screens/role_screen.dart';
 import 'delivery_notices.dart';
@@ -16,9 +17,12 @@ import 'cart_manager.dart';
 import 'screens/auth_screen.dart';
 import 'vault_manager.dart';
 
+final _messenger = GlobalKey<ScaffoldMessengerState>();
+
 Future<void> main() async {
   // Needed because we talk to plugins (disk, Keychain) BEFORE runApp().
   WidgetsFlutterBinding.ensureInitialized();
+  await restoreLanServer();
 
   // Restore everything BEFORE the first frame: correct theme (no white flash),
   // user still logged in, cart / favorites / notes already there.
@@ -37,6 +41,27 @@ Future<void> main() async {
     if (!lanSyncEnabled) notices.restore(watch: kIsWeb),
     catalog.load(watch: kIsWeb),
   ]);
+
+  catalog.addListener(() {
+    final updates = <int, Product>{};
+    for (final item in cart.state.items) {
+      final product = catalog.updatedProduct(item.id);
+      if (product == null) continue;
+      updates[item.id] = product;
+      if (item.price != product.price && auth.user?.role == 'Customer') {
+        _messenger.currentState?.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Цена «${product.title}» изменилась: '
+              '${item.price.toStringAsFixed(2)} → '
+              '${product.price.toStringAsFixed(2)}',
+            ),
+          ),
+        );
+      }
+    }
+    if (updates.isNotEmpty) cart.add(UpdateCartProducts(updates));
+  });
 
   if (lanSyncEnabled) notices.connect(auth);
   runApp(
@@ -64,6 +89,7 @@ class GadgetStoreApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = context.watch<SettingsManager>().isDarkMode;
     return MaterialApp(
+      scaffoldMessengerKey: _messenger,
       debugShowCheckedModeBanner: false,
       title: 'Gadget Store',
       builder: (context, child) => DeliveryNoticeOverlay(child: child!),
