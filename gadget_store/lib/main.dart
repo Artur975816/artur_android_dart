@@ -19,6 +19,7 @@ import 'screens/auth_screen.dart';
 import 'vault_manager.dart';
 
 final _messenger = GlobalKey<ScaffoldMessengerState>();
+final _navigator = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   // Needed because we talk to plugins (disk, Keychain) BEFORE runApp().
@@ -43,7 +44,7 @@ Future<void> main() async {
     catalog.load(watch: kIsWeb),
   ]);
 
-  catalog.addListener(() {
+  void syncCart() {
     final updates = <int, Product>{};
     for (final item in cart.state.items) {
       final product = catalog.updatedProduct(item.id);
@@ -62,9 +63,30 @@ Future<void> main() async {
       }
     }
     if (updates.isNotEmpty) cart.add(UpdateCartProducts(updates));
-  });
+  }
 
-  if (lanSyncEnabled) notices.connect(auth);
+  catalog.addListener(syncCart);
+  syncCart();
+
+  if (lanSyncEnabled) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      notices.connect(
+        auth,
+        onExpired: () {
+          final navigator = _navigator.currentState;
+          if (navigator == null || auth.isLoggedIn) return;
+          navigator.context.read<AuthCubit>().sessionExpired();
+          navigator.pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const AuthScreen()),
+            (_) => false,
+          );
+          _messenger.currentState?.showSnackBar(
+            const SnackBar(content: Text('Сессия истекла. Войдите снова.')),
+          );
+        },
+      );
+    });
+  }
   runApp(
     MultiProvider(
       providers: [
@@ -92,6 +114,7 @@ class GadgetStoreApp extends StatelessWidget {
     final isDark = context.watch<SettingsManager>().isDarkMode;
     final root = startLoggedIn ? const RoleScreen() : const AuthScreen();
     return MaterialApp(
+      navigatorKey: _navigator,
       onGenerateInitialRoutes: (_) => [
         MaterialPageRoute(
           settings: const RouteSettings(name: '/'),

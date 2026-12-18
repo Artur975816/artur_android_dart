@@ -19,17 +19,21 @@ class SellerCatalog extends ChangeNotifier {
   String? _snapshot;
   bool _saving = false;
   bool _refreshing = false;
+  int _revision = 0;
 
   Future<void> load({bool watch = false}) async {
     if (!lanSyncEnabled) await _reload();
     if (!watch && !lanSyncEnabled) return;
-    _poll ??= Timer.periodic(const Duration(seconds: 2), (_) async {
-      try {
-        await _reload();
-      } catch (_) {
-        // Retry on the next poll.
-      }
-    });
+    if (lanSyncEnabled) unawaited(_pollOnce());
+    _poll ??= Timer.periodic(const Duration(seconds: 2), (_) => _pollOnce());
+  }
+
+  Future<void> _pollOnce() async {
+    try {
+      await _reload();
+    } catch (_) {
+      // Retry on the next poll.
+    }
   }
 
   @override
@@ -43,7 +47,10 @@ class SellerCatalog extends ChangeNotifier {
     _refreshing = true;
     try {
       if (lanSyncEnabled) {
+        final revision = _revision;
+        final server = lanServerAddress;
         final response = await lanRequest('catalog');
+        if (revision != _revision || server != lanServerAddress) return;
         _apply(jsonEncode(response['products']));
       } else {
         final prefs = await SharedPreferences.getInstance();
@@ -87,7 +94,10 @@ class SellerCatalog extends ChangeNotifier {
         token: token,
         data: {'product': product.toJson()},
       );
-      await _reload();
+      _revision++;
+      _products[product.id] = (seller: seller, product: product);
+      _snapshot = null;
+      notifyListeners();
       return;
     }
     if (_saving) throw StateError('Another save is in progress');

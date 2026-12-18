@@ -1,4 +1,5 @@
 import 'cart_manager.dart';
+import 'services/api_client.dart';
 import 'services/lan_sync.dart';
 import 'services/delivery_service.dart';
 
@@ -130,7 +131,10 @@ class DeliveryNotices extends ChangeNotifier {
   String? _remoteSnapshot;
   String? _remoteToken;
 
-  void connect(AuthManager auth) {
+  VoidCallback? _onExpired;
+
+  void connect(AuthManager auth, {required VoidCallback onExpired}) {
+    _onExpired = onExpired;
     _auth = auth;
     auth.addListener(_sessionChanged);
     _sessionChanged();
@@ -150,8 +154,15 @@ class DeliveryNotices extends ChangeNotifier {
   }
 
   Future<void> _refreshSafely() async {
+    final token = _auth?.accessToken;
     try {
       await _refreshRemote();
+    } on ApiException catch (e) {
+      // A late response from a previous account must not log out a new user.
+      if (e.statusCode == 401 && token != null && token == _auth?.accessToken) {
+        await _auth!.clearSession();
+        _onExpired?.call();
+      }
     } catch (_) {
       // The next poll retries if the LAN server is temporarily unavailable.
     }

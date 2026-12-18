@@ -53,4 +53,6 @@ class AuthCubit extends Cubit<AuthState> {
     await auth.logout();
     emit(AuthInitial());
   }
+
+  void sessionExpired() => emit(AuthInitial());
 }

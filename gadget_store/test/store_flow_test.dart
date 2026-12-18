@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:labo567/cart_manager.dart';
+import 'package:labo567/auth_manager.dart';
+import 'package:labo567/delivery_notices.dart';
+import 'package:labo567/services/lan_sync.dart';
 import 'package:labo567/main.dart' as app;
 import 'package:labo567/models/product.dart';
 import 'package:labo567/providers/seller_catalog.dart';
@@ -41,6 +44,40 @@ void main() {
       expect(ProductLinks.parse(Uri.parse(link)), isNull);
     }
   });
+
+  testWidgets(
+    'LAN keeps the session on server outage but returns to login on 401',
+    (tester) async {
+      final auth = AuthManager();
+      final notices = DeliveryNotices();
+      final originalAddress = lanServerAddress;
+      lanServerAddress = 'http://127.0.0.1:8082';
+      addTearDown(() {
+        lanServerAddress = originalAddress;
+      });
+      final signIn = auth.login('student@narxoz.kz', '123456');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await signIn;
+      var status = 503;
+      var expired = 0;
+      await http.runWithClient(
+        () async {
+          notices.connect(auth, onExpired: () => expired++);
+          await tester.pump();
+          expect(auth.isLoggedIn, isTrue);
+          status = 401;
+          await tester.pump(const Duration(seconds: 2));
+          expect(auth.isLoggedIn, isFalse);
+          expect(expired, 1);
+          notices.dispose();
+        },
+        () => MockClient(
+          (_) async => http.Response('{"error":"Unavailable"}', status),
+        ),
+      );
+    },
+  );
 
   testWidgets(
     'Retry loads a pending link, then cart and saved state survive app recreation',

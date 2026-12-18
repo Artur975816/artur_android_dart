@@ -334,6 +334,10 @@ class AuthManager extends ChangeNotifier {
         // Local logout still succeeds if the server cannot be reached.
       }
     }
+    await clearSession();
+  }
+
+  Future<void> clearSession() async {
     await _clearSession();
     notifyListeners();
   }
