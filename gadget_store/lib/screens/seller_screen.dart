@@ -1,4 +1,5 @@
 import 'reviews_screen.dart';
+import '../widgets/product_image.dart';
 import 'lan_tools.dart';
 import '../delivery_notices.dart';
 import '../services/lan_sync.dart';
@@ -21,6 +22,8 @@ class SellerScreen extends StatefulWidget {
 }
 
 class _SellerScreenState extends State<SellerScreen> {
+  String query = '';
+  bool onlyMine = false;
   late Future<List<Product>> products = ApiService().fetchProducts();
 
   Future<void> edit(Product product, SellerCatalog catalog) async {
@@ -29,7 +32,11 @@ class _SellerScreenState extends State<SellerScreen> {
     );
     if (updated == null || !mounted) return;
     try {
-      await catalog.save(widget.user.username, updated);
+      await catalog.save(
+        widget.user.username,
+        updated,
+        token: context.read<AuthManager>().accessToken,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -88,26 +95,91 @@ class _SellerScreenState extends State<SellerScreen> {
                 final items = snapshot.data!.map(catalog.resolve).toList();
                 if (items.isEmpty)
                   return const Center(child: Text('Карточек пока нет'));
-                return ListView.builder(
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final product = items[index];
-                    final owner = catalog.owner(product.id);
-                    return ListTile(
-                      title: Text(product.title),
-                      subtitle: Text(
-                        '${product.priceLabel} · ${owner ?? "Свободная карточка"}',
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.edit_outlined),
-                        tooltip: 'Редактировать',
-                        onPressed:
-                            owner == null || owner == widget.user.username
-                            ? () => edit(product, catalog)
-                            : null,
-                      ),
-                    );
-                  },
+                final mine = items.where(
+                  (item) => catalog.owner(item.id) == widget.user.username,
+                );
+                final matches = (onlyMine ? mine : items)
+                    .where(
+                      (item) =>
+                          item.title.toLowerCase().contains(query) ||
+                          item.brand.toLowerCase().contains(query),
+                    )
+                    .toList();
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 960),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                          child: TextField(
+                            onChanged: (value) => setState(
+                              () => query = value.trim().toLowerCase(),
+                            ),
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.search),
+                              hintText: 'Название или бренд',
+                              filled: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            children: [
+                              FilterChip(
+                                label: Text('Мои товары · ${mine.length}'),
+                                selected: onlyMine,
+                                onSelected: (value) =>
+                                    setState(() => onlyMine = value),
+                              ),
+                              const Spacer(),
+                              Text('Найдено: ${matches.length}'),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: matches.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    onlyMine && mine.isEmpty
+                                        ? 'Отредактируйте свободный товар, чтобы закрепить его за собой.'
+                                        : 'Попробуйте другой запрос',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: matches.length,
+                                  itemBuilder: (context, index) {
+                                    final product = matches[index];
+                                    final owner = catalog.owner(product.id);
+                                    return ListTile(
+                                      leading: SizedBox.square(
+                                        dimension: 54,
+                                        child: ProductImage(url: product.image),
+                                      ),
+                                      title: Text(product.title),
+                                      isThreeLine: true,
+                                      subtitle: Text(
+                                        '${product.priceLabel} · Остаток: ${product.stock} шт.\n${owner ?? "Свободная карточка"}',
+                                      ),
+                                      trailing: IconButton(
+                                        icon: const Icon(Icons.edit_outlined),
+                                        tooltip: 'Редактировать',
+                                        onPressed:
+                                            owner == null ||
+                                                owner == widget.user.username
+                                            ? () => edit(product, catalog)
+                                            : null,
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
                 );
               },
             ),

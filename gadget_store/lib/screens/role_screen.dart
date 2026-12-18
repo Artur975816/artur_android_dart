@@ -46,16 +46,37 @@ class RoleLogout extends StatelessWidget {
   );
 }
 
-class CourierScreen extends StatelessWidget {
+class CourierScreen extends StatefulWidget {
   const CourierScreen({super.key, required this.user});
   final AuthUser user;
 
   @override
+  State<CourierScreen> createState() => _CourierScreenState();
+}
+
+class _CourierScreenState extends State<CourierScreen> {
+  bool history = false;
+
+  @override
   Widget build(BuildContext context) {
+    final user = widget.user;
     final store = context.watch<DeliveryNotices>();
     final entries = store.courierOrders(user).toList()
       ..sort((a, b) => b.order.arrival.compareTo(a.order.arrival));
     final rating = store.courierRating(user);
+    final completed = entries.where((entry) => entry.order.delivered).length;
+    final visible = entries
+        .where((entry) => entry.order.delivered == history)
+        .toList();
+    if (!history) {
+      visible.sort((a, b) {
+        final assignedA = store.courierFor(a.id) != null;
+        final assignedB = store.courierFor(b.id) != null;
+        if (assignedA == assignedB)
+          return b.order.arrival.compareTo(a.order.arrival);
+        return assignedA ? -1 : 1;
+      });
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Кабинет курьера'),
@@ -75,21 +96,59 @@ class CourierScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Доставки и история',
-            style: Theme.of(context).textTheme.titleLarge,
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(
+                value: false,
+                label: Text('Активные · ${entries.length - completed}'),
+              ),
+              ButtonSegment(value: true, label: Text('История · $completed')),
+            ],
+            selected: {history},
+            showSelectedIcon: false,
+            onSelectionChanged: (values) =>
+                setState(() => history = values.single),
           ),
-          if (entries.isEmpty) const ListTile(title: Text('Заказов пока нет')),
-          for (final entry in entries)
+          const SizedBox(height: 14),
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 44),
+              child: Column(
+                children: [
+                  Icon(
+                    history ? Icons.history : Icons.local_shipping_outlined,
+                    size: 52,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    history
+                        ? 'Завершённых доставок пока нет'
+                        : 'Ждём новые заказы',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  if (!history && lanSyncEnabled)
+                    const Text('Список обновляется автоматически'),
+                ],
+              ),
+            ),
+          for (final entry in visible)
             Card(
               child: ListTile(
+                leading: CircleAvatar(
+                  child: Icon(
+                    history ? Icons.done : Icons.local_shipping_outlined,
+                  ),
+                ),
                 title: Text(entry.order.address),
+                isThreeLine: true,
                 subtitle: Text(
-                  entry.order.delivered
+                  '${entry.order.summary} · \$${entry.order.total.toStringAsFixed(2)}\n'
+                  '${entry.order.delivered
                       ? 'Доставлен'
                       : store.courierFor(entry.id) == null
                       ? 'Нажмите, чтобы принять заказ'
-                      : 'В пути',
+                      : 'В пути'}',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
