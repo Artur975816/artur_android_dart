@@ -24,6 +24,16 @@ import 'cart_screen.dart';
 import 'product_detail_screen.dart';
 import 'vault_screen.dart';
 
+enum _Sort {
+  standard('По умолчанию'),
+  cheaper('Сначала дешевле'),
+  higher('Сначала дороже'),
+  rating('По рейтингу');
+
+  const _Sort(this.label);
+  final String label;
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -41,10 +51,25 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
-  int _view = 0;
+  int _view = 1;
+  _Sort _sort = _Sort.standard;
+  bool _available = false;
+  final _search = TextEditingController();
+
+  void _reset() {
+    _searchDebounce?.cancel();
+    _search.clear();
+    setState(() {
+      searchQuery = '';
+      _available = false;
+      _sort = _Sort.standard;
+    });
+    _selectCategory(null);
+  }
 
   // The 3 golden UI states: loading -> success -> error with retry
   bool _isLoading = true;
@@ -120,14 +145,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<Product> _filter(List<Product> source) {
     final q = searchQuery.trim().toLowerCase();
-    if (q.isEmpty) return source;
-    return source
-        .where(
-          (p) =>
-              p.title.toLowerCase().contains(q) ||
-              p.brand.toLowerCase().contains(q),
-        )
-        .toList();
+    final result = source.where((product) {
+      if (_view != 2 && _available && product.stock <= 0) return false;
+      return product.title.toLowerCase().contains(q) ||
+          product.brand.toLowerCase().contains(q);
+    }).toList();
+    switch (_sort) {
+      case _Sort.cheaper:
+        result.sort((a, b) => a.price.compareTo(b.price));
+      case _Sort.higher:
+        result.sort((a, b) => b.price.compareTo(a.price));
+      case _Sort.rating:
+        result.sort((a, b) => b.rating.compareTo(a.rating));
+      case _Sort.standard:
+        break;
+    }
+    return result;
   }
 
   @override
@@ -250,56 +283,74 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Find your next gadget',
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _view == 2
-                      ? '${_filter(favorites.products).length} saved'
-                      : _isLoading
-                      ? 'Loading...'
-                      : '${_filter(_products.map(context.watch<SellerCatalog>().resolve).toList()).length} products • pull down to refresh',
-                  style: TextStyle(color: Colors.grey.shade600),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  onChanged: (value) {
-                    _searchDebounce?.cancel();
-                    _searchDebounce = Timer(
-                      const Duration(milliseconds: 250),
-                      () {
-                        setState(() => searchQuery = value);
-                      },
-                    );
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'Search products...',
-                    prefixIcon: const Icon(Icons.search),
-                    filled: true,
-                    fillColor: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1240),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _search,
+                        onChanged: (value) {
+                          _searchDebounce?.cancel();
+                          _searchDebounce = Timer(
+                            const Duration(milliseconds: 250),
+                            () => setState(() => searchQuery = value),
+                          );
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Поиск по названию или бренду',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: searchQuery.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Очистить поиск',
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () {
+                                    _searchDebounce?.cancel();
+                                    _search.clear();
+                                    setState(() => searchQuery = '');
+                                  },
+                                ),
+                          filled: true,
+                          fillColor: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainer,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    PopupMenuButton<_Sort>(
+                      tooltip: 'Сортировка',
+                      initialValue: _sort,
+                      icon: Icon(
+                        Icons.sort_rounded,
+                        color: _sort == _Sort.standard
+                            ? null
+                            : Theme.of(context).colorScheme.primary,
+                      ),
+                      onSelected: (value) => setState(() => _sort = value),
+                      itemBuilder: (_) => [
+                        for (final sort in _Sort.values)
+                          PopupMenuItem(value: sort, child: Text(sort.label)),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              if (_view != 2) _categoryChips(),
+              Expanded(child: _body(favorites)),
+            ],
           ),
-          if (_view != 2) _categoryChips(),
-          Expanded(child: _body(favorites)),
-        ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _view,
@@ -307,15 +358,15 @@ class _HomeScreenState extends State<HomeScreen> {
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.view_list),
-            label: 'List Feed',
+            label: 'Список',
           ),
           const NavigationDestination(
             icon: Icon(Icons.grid_view),
-            label: 'Grid Catalog',
+            label: 'Витрина',
           ),
           NavigationDestination(
             icon: const Icon(Icons.favorite_border),
-            label: 'Saved (${favorites.count})',
+            label: 'Избранное (${favorites.count})',
           ),
         ],
       ),
@@ -331,16 +382,30 @@ class _HomeScreenState extends State<HomeScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: ChoiceChip(
-            label: const Text('All'),
+            label: const Text('Все'),
             selected: _selectedCategory == null,
             onSelected: (_) => _selectCategory(null),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: FilterChip(
+            label: const Text('В наличии'),
+            selected: _available,
+            onSelected: (value) => setState(() => _available = value),
           ),
         ),
         for (final c in ApiService.categories)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: ChoiceChip(
-              label: Text(c.label),
+              label: Text(switch (c.slug) {
+                'smartphones' => 'Смартфоны',
+                'mobile-accessories' => 'Аксессуары',
+                'laptops' => 'Ноутбуки',
+                'tablets' => 'Планшеты',
+                _ => c.label,
+              }),
               selected: _selectedCategory == c.slug,
               onSelected: (_) => _selectCategory(c.slug),
             ),
@@ -351,51 +416,50 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _body(FavoritesManager favorites) {
     // Saved tab works offline: favorites are stored on disk.
-    if (_view == 2) return _favoritesView(_filter(favorites.products));
+    final catalog = context.watch<SellerCatalog>();
+    if (_view == 2) {
+      final saved = favorites.products.map(catalog.resolve).toList();
+      return _favoritesView(_filter(saved));
+    }
 
     // State 1: Loading
     if (_isLoading) return const Center(child: CircularProgressIndicator());
 
     // State 3: Error with Retry
     if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.wifi_off, size: 64, color: Colors.red),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: _retry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry Connection'),
-              ),
-            ],
+      return SingleChildScrollView(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.wifi_off, size: 64, color: Colors.red),
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 16),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: _retry,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Повторить'),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
     // State 2: Success (with pull-to-refresh)
-    final catalog = context.watch<SellerCatalog>();
     final filtered = _filter(_products.map(catalog.resolve).toList());
     return RefreshIndicator(
       onRefresh: _refresh,
       child: filtered.isEmpty
-          ? ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: const [
-                SizedBox(height: 140),
-                Center(child: Text('No products found')),
-              ],
-            )
+          ? _noResults()
           : _view == 0
           ? _listView(filtered)
           : _gridView(filtered),
@@ -448,7 +512,7 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Add to cart',
-                onPressed: () => _addToCart(p),
+                onPressed: p.stock > 0 ? () => _addToCart(p) : null,
                 icon: const Icon(Icons.add_shopping_cart, size: 20),
               ),
             ],
@@ -458,90 +522,222 @@ class _HomeScreenState extends State<HomeScreen> {
     },
   );
 
-  Widget _gridView(List<Product> products) => LayoutBuilder(
-    builder: (context, constraints) {
-      return GridView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(12),
-        itemCount: products.length,
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 320,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          mainAxisExtent: constraints.maxWidth < 600 ? 300 : 390,
+  Widget _noResults() => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: const EdgeInsets.all(24),
+    children: [
+      const Icon(Icons.search_off, size: 48),
+      const Center(child: Text('Ничего не найдено')),
+      Center(
+        child: TextButton(
+          onPressed: _reset,
+          child: const Text('Сбросить фильтры'),
         ),
-        itemBuilder: (context, index) {
-          final p = products[index];
-          return Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _openDetails(p),
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Align(alignment: Alignment.topLeft, child: _badge(p)),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        padding: const EdgeInsets.all(6),
-                        child: Hero(
-                          tag: 'product_image_${p.id}',
-                          child: ProductImage(url: p.image),
+      ),
+    ],
+  );
+
+  Widget _gridView(List<Product> products) {
+    final favorites = context.watch<FavoritesManager>();
+    final featured = products.where((p) => p.stock > 0 && p.rating > 0).toList()
+      ..sort((a, b) => b.rating.compareTo(a.rating));
+    final showTop =
+        searchQuery.trim().isEmpty &&
+        _sort == _Sort.standard &&
+        featured.length >= 3;
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (showTop)
+          SliverToBoxAdapter(
+            child: _TopPicks(
+              products: featured.take(3).toList(),
+              onOpen: _openDetails,
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Каталог · ${products.length}',
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                if (_sort != _Sort.standard)
+                  TextButton.icon(
+                    onPressed: () => setState(() => _sort = _Sort.standard),
+                    label: Text(_sort.label),
+                    icon: const Icon(Icons.close, size: 16),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+          sliver: SliverGrid.builder(
+            itemCount: products.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: (MediaQuery.sizeOf(context).width / 185)
+                  .floor()
+                  .clamp(2, 5),
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 12,
+              mainAxisExtent:
+                  (MediaQuery.sizeOf(context).width < 600 ? 279 : 325) +
+                  (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(
+                        0,
+                        40,
+                      ) *
+                      5,
+            ),
+            itemBuilder: (context, index) {
+              final product = products[index];
+              final saved = favorites.contains(product.id);
+              final colors = Theme.of(context).colorScheme;
+              return Card(
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                color: colors.surfaceContainerLow,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(
+                    color: colors.outlineVariant.withValues(alpha: .55),
+                  ),
+                ),
+                child: InkWell(
+                  onTap: () => _openDetails(product),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(
+                              color: Colors.white,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Hero(
+                                  tag: 'product_image_${product.id}',
+                                  child: ProductImage(url: product.image),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: 2,
+                              right: 2,
+                              child: IconButton(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.white.withValues(
+                                    alpha: .9,
+                                  ),
+                                ),
+                                tooltip: saved
+                                    ? 'Убрать из избранного'
+                                    : 'В избранное',
+                                onPressed: () => favorites.toggle(product),
+                                icon: Icon(
+                                  saved
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  color: saved ? Colors.pink : Colors.black87,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      p.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(Icons.star, color: Colors.amber, size: 15),
-                        Text(' ${p.rating.toStringAsFixed(1)}'),
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            p.priceLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.deepPurple,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.star_rounded,
+                                  color: Color(0xFFF3A307),
+                                  size: 17,
+                                ),
+                                Text(
+                                  product.rating.toStringAsFixed(1),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    product.stock > 0
+                                        ? 'В наличии'
+                                        : 'Нет в наличии',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
+                            const SizedBox(height: 4),
+                            Text(
+                              product.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      product.priceLabel,
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                IconButton.filled(
+                                  tooltip: 'В корзину',
+                                  onPressed: product.stock > 0
+                                      ? () => _addToCart(product)
+                                      : null,
+                                  icon: const Icon(
+                                    Icons.add_shopping_cart,
+                                    size: 19,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Add to cart',
-                          onPressed: () => _addToCart(p),
-                          icon: const Icon(Icons.add_shopping_cart, size: 20),
-                        ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-          );
-        },
-      );
-    },
-  );
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _thumbnail(Product p, double size) => Container(
     width: size,
@@ -559,6 +755,7 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _favoritesView(List<Product> saved) {
+    if (saved.isEmpty && searchQuery.trim().isNotEmpty) return _noResults();
     if (saved.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -567,9 +764,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Center(
             child: Icon(Icons.favorite_border, size: 48, color: Colors.grey),
           ),
-          Center(
-            child: Text('No favorites yet. Open a product and tap the heart.'),
-          ),
+          Center(child: Text('Нажмите на сердце, чтобы сохранить товар.')),
         ],
       );
     }
@@ -578,7 +773,7 @@ class _HomeScreenState extends State<HomeScreen> {
       itemCount: saved.length,
       separatorBuilder: (_, __) => const Divider(height: 1, indent: 84),
       itemBuilder: (context, index) {
-        final product = context.read<SellerCatalog>().resolve(saved[index]);
+        final product = saved[index];
         return ListTile(
           leading: _thumbnail(product, 56),
           title: Text(
@@ -597,22 +792,142 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
+}
 
-  Widget _badge(Product p) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-    decoration: BoxDecoration(
-      color: Colors.deepPurple.withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      p.categoryLabel.toUpperCase(),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: Colors.deepPurple,
-        fontSize: 9,
-        fontWeight: FontWeight.bold,
+class _TopPicks extends StatelessWidget {
+  const _TopPicks({required this.products, required this.onOpen});
+  final List<Product> products;
+  final ValueChanged<Product> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 4, bottom: 10),
+            child: Text(
+              'Высокий рейтинг',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+          ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final count = width >= 900
+                  ? 3
+                  : width >= 600
+                  ? 2
+                  : 1;
+              final cardWidth = count == 3
+                  ? (width - 24) / 3
+                  : (width - 26) / count;
+              return SizedBox(
+                height: 140,
+                child: Scrollbar(
+                  child: ListView.separated(
+                    primary: false,
+                    scrollDirection: Axis.horizontal,
+                    itemCount: products.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final product = products[index];
+                      return SizedBox(
+                        width: cardWidth,
+                        child: Material(
+                          color: const [
+                            Color(0xff392578),
+                            Color(0xff154e52),
+                            Color(0xff73314a),
+                          ][index],
+                          clipBehavior: Clip.antiAlias,
+                          borderRadius: BorderRadius.circular(20),
+                          child: InkWell(
+                            onTap: () => onOpen(product),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.star_rounded,
+                                              color: Color(0xffffd257),
+                                              size: 18,
+                                            ),
+                                            Text(
+                                              ' ${product.rating.toStringAsFixed(2)}',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        Flexible(
+                                          child: Text(
+                                            product.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 17,
+                                              height: 1.15,
+                                            ),
+                                          ),
+                                        ),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Row(
+                                            children: [
+                                              Text(
+                                                product.priceLabel,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              const Icon(
+                                                Icons.arrow_forward_rounded,
+                                                color: Colors.white,
+                                                size: 18,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  SizedBox(
+                                    width: cardWidth * .34,
+                                    child: ProductImage(url: product.image),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }

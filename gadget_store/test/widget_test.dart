@@ -17,6 +17,59 @@ import 'package:labo567/services/diary_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Small phone: featured products, stock, sorting and favorites', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final client = MockClient((request) async {
+      final products = [
+        if (request.url.path.endsWith('/laptops'))
+          for (var i = 1; i <= 4; i++)
+            {
+              'id': i,
+              'title': 'Laptop $i',
+              'price': 100 - i,
+              'stock': i == 4 ? 0 : 5,
+              'rating': i,
+            },
+      ];
+      return http.Response(jsonEncode({'products': products}), 200);
+    });
+    await http.runWithClient(() async {
+      await app.main();
+      await tester.pumpAndSettle();
+      final demo = find.text('Демо для покупателя');
+      await tester.ensureVisible(demo);
+      await tester.tap(demo);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Высокий рейтинг'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilterChip, 'В наличии'));
+      await tester.pumpAndSettle();
+      expect(find.text('Каталог · 3'), findsOneWidget);
+      await tester.tap(find.byTooltip('Сортировка'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Сначала дешевле'));
+      await tester.pumpAndSettle();
+      expect(find.text('Высокий рейтинг'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Laptop 3')).dx,
+        lessThan(tester.getTopLeft(find.text('Laptop 2')).dx),
+      );
+      await tester.tap(find.byTooltip('В избранное').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Избранное (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Laptop 3'), findsOneWidget);
+      expect(find.text('Laptop 2'), findsNothing);
+    }, () => client);
+  });
   testWidgets(
     'Main entry: log in, add from catalog, clear by touch, see live count',
     (tester) async {
@@ -27,7 +80,7 @@ void main() {
           jsonEncode({
             'products': request.url.path.endsWith('/laptops')
                 ? [
-                    {'id': 5, 'title': 'Test laptop', 'price': 40},
+                    {'id': 5, 'title': 'Test laptop', 'price': 40, 'stock': 2},
                   ]
                 : [],
           }),
@@ -42,8 +95,8 @@ void main() {
           'student@narxoz.kz',
         );
         await tester.enterText(find.byType(TextFormField).last, '123456');
-        await tester.ensureVisible(find.text('Log In'));
-        await tester.tap(find.text('Log In'));
+        await tester.ensureVisible(find.text('Войти'));
+        await tester.tap(find.text('Войти'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         await tester.pumpAndSettle();

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+
+import '../services/lan_sync.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -42,6 +45,39 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
+  Future<void> configureServer() async {
+    var address = lanServerAddress;
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Адрес сервера магазина'),
+        content: TextFormField(
+          initialValue: address,
+          decoration: const InputDecoration(
+            hintText: 'http://192.168.8.212:8082',
+          ),
+          keyboardType: TextInputType.url,
+          onChanged: (value) => address = value,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, address),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    final saved = await saveLanServer(selected);
+    if (!saved && mounted) {
+      _showMessage('Укажите адрес вида http://192.168.8.212:8082', Colors.red);
+    }
+  }
+
   void switchMode() {
     setState(() {
       isLogin = !isLogin;
@@ -58,10 +94,11 @@ class _AuthScreenState extends State<AuthScreen> {
 
   String? validateUsername(String? value) {
     final username = value?.trim() ?? '';
-    if (username.isEmpty) return 'Username is required';
+    if (username.isEmpty) return 'Укажите логин';
     if (!isLogin) {
-      if (username.length < 3) return 'At least 3 characters';
-      if (username.contains(RegExp(r'\s'))) return 'No spaces allowed';
+      if (username.length < 3) return 'Минимум 3 символа';
+      if (username.contains(RegExp(r'\s')))
+        return 'Логин должен быть без пробелов';
     }
     return null;
   }
@@ -70,11 +107,11 @@ class _AuthScreenState extends State<AuthScreen> {
     final email = value?.trim() ?? '';
 
     if (email.isEmpty) {
-      return 'Email is required';
+      return 'Введите почту';
     }
 
     if (!email.contains('@') || !email.contains('.')) {
-      return 'Enter a valid email address';
+      return 'Проверьте адрес почты';
     }
 
     return null;
@@ -82,11 +119,11 @@ class _AuthScreenState extends State<AuthScreen> {
 
   String? validatePassword(String? value) {
     if (value == null || value.isEmpty) {
-      return 'Password is required';
+      return 'Введите пароль';
     }
 
     if (value.length < 6) {
-      return 'Password must contain at least 6 characters';
+      return 'Минимум 6 символов';
     }
 
     return null;
@@ -110,7 +147,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final isValid = _formKey.currentState!.validate();
     final termsOk = isLogin || acceptTerms;
     setState(() {
-      termsError = termsOk ? null : 'You must accept the terms to register';
+      termsError = termsOk ? null : 'Примите условия для регистрации';
     });
     if (!isValid || !termsOk) return;
 
@@ -130,10 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
         role: role,
       );
       if (!mounted) return;
-      _showMessage(
-        'Registration successful! You can now log in.',
-        Colors.green,
-      );
+      _showMessage('Аккаунт создан. Теперь можно войти.', Colors.green);
       setState(() {
         isLogin = true;
         acceptTerms = false;
@@ -176,261 +210,284 @@ class _AuthScreenState extends State<AuthScreen> {
       backgroundColor: Theme.of(context).brightness == Brightness.dark
           ? null
           : const Color(0xFFF5F3FA),
-      appBar: AppBar(title: const Text('User Account'), centerTitle: true),
+      appBar: AppBar(
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.shopping_bag_rounded),
+            SizedBox(width: 8),
+            Text('Gadget Store', style: TextStyle(fontWeight: FontWeight.w800)),
+          ],
+        ),
+        centerTitle: true,
+        actions: [
+          if (lanSyncEnabled && !kIsWeb)
+            IconButton(
+              onPressed: configureServer,
+              tooltip: 'Адрес сервера',
+              icon: const Icon(Icons.dns_outlined),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width < 848 ? 490 : 980,
+              ),
               child: Card(
-                elevation: 3,
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Form(
-                    key: _formKey,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Icon(
-                          isLogin ? Icons.lock_outline : Icons.person_add_alt_1,
-                          size: 56,
-                          color: Colors.deepPurple,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          isLogin ? 'Welcome Back' : 'Create Account',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
+                elevation: 0,
+                color: Theme.of(context).colorScheme.surface,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: _AccountLayout(
+                  form: Padding(
+                    padding: EdgeInsets.all(
+                      MediaQuery.sizeOf(context).width < 460 ? 20 : 36,
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            isLogin ? 'Вход в магазин' : 'Регистрация',
+                            style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          isLogin
-                              ? 'Log in to your account'
-                              : 'Register and set up your profile',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.grey),
-                        ),
-                        if (isLogin) ...[
                           const SizedBox(height: 8),
-                          Center(
-                            child: TextButton.icon(
-                              onPressed: () {
-                                _usernameController.text = 'emilys';
-                                _passwordController.text = 'emilyspass';
-                              },
-                              icon: const Icon(Icons.bolt, size: 18),
-                              label: const Text('Fill demo account (emilys)'),
-                            ),
+                          Text(
+                            isLogin
+                                ? 'Войдите в свой аккаунт или попробуйте деморежим.'
+                                : 'Выберите роль и заполните профиль.',
                           ),
-                        ],
-                        const SizedBox(height: 16),
-
-                        if (!isLogin) ...[
-                          TextFormField(
-                            controller: _nameController,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              labelText: 'Full Name',
-                              prefixIcon: Icon(Icons.person_outline),
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return 'Full name is required';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-
-                        TextFormField(
-                          controller: _usernameController,
-                          autocorrect: false,
-                          decoration: InputDecoration(
-                            labelText: isLogin
-                                ? 'Username or email'
-                                : 'Username',
-                            prefixIcon: Icon(Icons.alternate_email),
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: validateUsername,
-                        ),
-                        const SizedBox(height: 16),
-
-                        if (!isLogin) ...[
-                          TextFormField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: 'Email',
-                              hintText: 'name@narxoz.kz',
-                              prefixIcon: Icon(Icons.email_outlined),
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: validateEmail,
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-
-                        TextFormField(
-                          controller: _passwordController,
-                          obscureText: !showPassword,
-                          decoration: InputDecoration(
-                            labelText: 'Password',
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              onPressed: () {
-                                setState(() {
-                                  showPassword = !showPassword;
-                                });
-                              },
-                              icon: Icon(
-                                showPassword
-                                    ? Icons.visibility_off
-                                    : Icons.visibility,
+                          const SizedBox(height: 24),
+                          if (!isLogin) ...[
+                            TextFormField(
+                              controller: _nameController,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: const InputDecoration(
+                                labelText: 'Имя и фамилия',
+                                prefixIcon: Icon(Icons.person_outline),
+                                border: OutlineInputBorder(),
                               ),
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Укажите имя';
+                                }
+                                return null;
+                              },
                             ),
-                          ),
-                          validator: validatePassword,
-                        ),
+                            const SizedBox(height: 16),
+                          ],
 
-                        if (!isLogin) ...[
-                          const SizedBox(height: 16),
                           TextFormField(
-                            controller: _confirmPasswordController,
-                            obscureText: !showConfirmPassword,
+                            controller: _usernameController,
+                            autocorrect: false,
                             decoration: InputDecoration(
-                              labelText: 'Confirm Password',
-                              prefixIcon: const Icon(Icons.lock_reset_outlined),
+                              labelText: isLogin ? 'Логин или почта' : 'Логин',
+                              prefixIcon: Icon(Icons.alternate_email),
+                              border: OutlineInputBorder(),
+                            ),
+                            validator: validateUsername,
+                          ),
+                          const SizedBox(height: 16),
+
+                          if (!isLogin) ...[
+                            TextFormField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: 'Почта',
+                                hintText: 'name@narxoz.kz',
+                                prefixIcon: Icon(Icons.email_outlined),
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: validateEmail,
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
+                          TextFormField(
+                            controller: _passwordController,
+                            obscureText: !showPassword,
+                            decoration: InputDecoration(
+                              labelText: 'Пароль',
+                              prefixIcon: const Icon(Icons.lock_outline),
                               border: const OutlineInputBorder(),
                               suffixIcon: IconButton(
                                 onPressed: () {
                                   setState(() {
-                                    showConfirmPassword = !showConfirmPassword;
+                                    showPassword = !showPassword;
                                   });
                                 },
                                 icon: Icon(
-                                  showConfirmPassword
+                                  showPassword
                                       ? Icons.visibility_off
                                       : Icons.visibility,
                                 ),
                               ),
                             ),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Please confirm your password';
-                              }
-
-                              if (value != _passwordController.text) {
-                                return 'Passwords do not match';
-                              }
-
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 16),
-
-                          DropdownButtonFormField<String>(
-                            initialValue: role,
-                            decoration: const InputDecoration(
-                              labelText: 'Select Role',
-                              prefixIcon: Icon(Icons.badge_outlined),
-                              border: OutlineInputBorder(),
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'Customer',
-                                child: Text('Покупатель'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Seller',
-                                child: Text('Продавец'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Courier',
-                                child: Text('Курьер'),
-                              ),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() {
-                                  role = value;
-                                });
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 8),
-
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            value: acceptTerms,
-                            title: const Text(
-                              'I accept the Terms and Conditions',
-                            ),
-                            onChanged: (value) {
-                              setState(() {
-                                acceptTerms = value ?? false;
-                                termsError = null;
-                              });
-                            },
+                            validator: validatePassword,
                           ),
 
-                          if (termsError != null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                termsError!,
-                                style: const TextStyle(
-                                  color: Colors.red,
-                                  fontSize: 12,
+                          if (!isLogin) ...[
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _confirmPasswordController,
+                              obscureText: !showConfirmPassword,
+                              decoration: InputDecoration(
+                                labelText: 'Повторите пароль',
+                                prefixIcon: const Icon(
+                                  Icons.lock_reset_outlined,
+                                ),
+                                border: const OutlineInputBorder(),
+                                suffixIcon: IconButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      showConfirmPassword =
+                                          !showConfirmPassword;
+                                    });
+                                  },
+                                  icon: Icon(
+                                    showConfirmPassword
+                                        ? Icons.visibility_off
+                                        : Icons.visibility,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Повторите пароль';
+                                }
 
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          height: 52,
-                          child: ElevatedButton(
-                            onPressed: busy ? null : submitForm,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
-                              foregroundColor: Colors.white,
+                                if (value != _passwordController.text) {
+                                  return 'Пароли не совпадают';
+                                }
+
+                                return null;
+                              },
                             ),
-                            child: busy
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : Text(
-                                    isLogin ? 'Log In' : 'Register',
-                                    style: const TextStyle(fontSize: 16),
+                            const SizedBox(height: 16),
+
+                            DropdownButtonFormField<String>(
+                              initialValue: role,
+                              decoration: const InputDecoration(
+                                labelText: 'Роль',
+                                prefixIcon: Icon(Icons.badge_outlined),
+                                border: OutlineInputBorder(),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'Customer',
+                                  child: Text('Покупатель'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Seller',
+                                  child: Text('Продавец'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Courier',
+                                  child: Text('Курьер'),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    role = value;
+                                  });
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 8),
+
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              value: acceptTerms,
+                              title: const Text(
+                                'Принимаю условия использования',
+                              ),
+                              onChanged: (value) {
+                                setState(() {
+                                  acceptTerms = value ?? false;
+                                  termsError = null;
+                                });
+                              },
+                            ),
+
+                            if (termsError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Text(
+                                  termsError!,
+                                  style: const TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 12,
                                   ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
+                                ),
+                              ),
+                          ],
 
-                        TextButton(
-                          onPressed: busy ? null : switchMode,
-                          child: Text(
-                            isLogin
-                                ? "Don't have an account? Register"
-                                : 'Already have an account? Log in',
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 52,
+                            child: ElevatedButton(
+                              onPressed: busy ? null : submitForm,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.deepPurple,
+                                foregroundColor: Colors.white,
+                              ),
+                              child: busy
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      isLogin ? 'Войти' : 'Зарегистрироваться',
+                                      style: const TextStyle(fontSize: 16),
+                                    ),
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+
+                          if (isLogin)
+                            OutlinedButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () {
+                                      _usernameController.text =
+                                          'student@narxoz.kz';
+                                      _passwordController.text = '123456';
+                                      submitForm();
+                                    },
+                              icon: const Icon(
+                                Icons.shopping_bag_outlined,
+                                size: 19,
+                              ),
+                              label: const Text('Демо для покупателя'),
+                            ),
+                          TextButton(
+                            onPressed: busy ? null : switchMode,
+                            child: Text(
+                              isLogin
+                                  ? 'Создать аккаунт'
+                                  : 'Уже есть аккаунт? Войти',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -441,4 +498,40 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+}
+
+class _AccountLayout extends StatelessWidget {
+  const _AccountLayout({required this.form});
+  final Widget form;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide = constraints.maxWidth >= 800;
+      final photo = Image.asset(
+        'assets/store.png',
+        fit: BoxFit.cover,
+        width: double.infinity,
+        excludeFromSemantics: true,
+      );
+      if (!wide) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: constraints.maxWidth < 450 ? 140 : 190,
+              child: photo,
+            ),
+            form,
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: AspectRatio(aspectRatio: 1, child: photo)),
+          Expanded(child: form),
+        ],
+      );
+    },
+  );
 }
