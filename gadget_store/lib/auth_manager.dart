@@ -43,7 +43,9 @@ class AuthUser {
     firstName: (json['firstName'] as String?) ?? '',
     lastName: (json['lastName'] as String?) ?? '',
     image: (json['image'] as String?) ?? '',
-    role: (json['role'] as String?) ?? 'Customer',
+    role: json['role'] == 'Student'
+        ? 'Customer'
+        : (json['role'] as String?) ?? 'Customer',
   );
 
   Map<String, dynamic> toJson() => {
@@ -222,7 +224,7 @@ class AuthManager extends ChangeNotifier {
         firstName: 'Student',
         lastName: '',
         image: '',
-        role: 'Student',
+        role: 'Customer',
       );
       await _startSession(student, 'local-lab-student', null);
       return;

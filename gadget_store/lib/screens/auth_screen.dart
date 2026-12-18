@@ -217,7 +217,15 @@ class _AuthScreenState extends State<AuthScreen> {
           children: [
             Icon(Icons.shopping_bag_rounded),
             SizedBox(width: 8),
-            Text('Gadget Store', style: TextStyle(fontWeight: FontWeight.w800)),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Gadget Store',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
           ],
         ),
         centerTitle: true,

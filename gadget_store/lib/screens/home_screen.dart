@@ -1,3 +1,4 @@
+import '../services/product_links.dart';
 import 'lan_tools.dart';
 import '../services/lan_sync.dart';
 
@@ -47,9 +48,30 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _selectedCategory; // null = All
   String searchQuery = '';
   Timer? _searchDebounce;
+  late final ProductLinks _links;
+  int? _pendingId;
+
+  void _openPendingProduct() {
+    _pendingId = _links.take() ?? _pendingId;
+    if (_pendingId == null || _isLoading || _errorMessage != null) return;
+    if (_selectedCategory != null) {
+      _selectCategory(null);
+      return;
+    }
+    final product = _products.where((p) => p.id == _pendingId).firstOrNull;
+    _pendingId = null;
+    if (product != null) {
+      _openDetails(product);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Товар не найден в каталоге')),
+      );
+    }
+  }
 
   @override
   void dispose() {
+    _links.removeListener(_openPendingProduct);
     _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
@@ -79,6 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _links = context.read<ProductLinks>()..addListener(_openPendingProduct);
     _fetchProducts();
   }
 
@@ -98,6 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoading = false;
         _errorMessage = null;
       });
+      _openPendingProduct();
     } on ApiException catch (e) {
       if (!mounted || requestId != _requestId) return;
       if (!showSpinner && _products.isNotEmpty) {
@@ -510,7 +534,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               IconButton(
-                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 40,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 tooltip: 'Add to cart',
                 onPressed: p.stock > 0 ? () => _addToCart(p) : null,
                 icon: const Icon(Icons.add_shopping_cart, size: 20),

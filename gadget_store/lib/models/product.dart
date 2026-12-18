@@ -50,7 +50,7 @@ class Product {
       id: (json['id'] as num).toInt(),
       title: (json['title'] as String?) ?? 'Untitled',
       // num.toDouble() safely handles both int and double from JSON
-      price: (json['price'] as num?)?.toDouble() ?? 0.0,
+      price: (json['price'] as num).toDouble(),
       description: (json['description'] as String?) ?? '',
       category: (json['category'] as String?) ?? '',
       imageUrl: thumb,

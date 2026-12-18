@@ -1,3 +1,4 @@
+import 'services/product_links.dart';
 import 'services/lan_sync.dart';
 import 'models/product.dart';
 import 'providers/seller_catalog.dart';
@@ -67,6 +68,7 @@ Future<void> main() async {
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => ProductLinks(), lazy: false),
         ChangeNotifierProvider.value(value: notices),
         ChangeNotifierProvider.value(value: catalog),
         ChangeNotifierProvider<AuthManager>.value(value: auth),
@@ -88,7 +90,14 @@ class GadgetStoreApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.watch<SettingsManager>().isDarkMode;
+    final root = startLoggedIn ? const RoleScreen() : const AuthScreen();
     return MaterialApp(
+      onGenerateInitialRoutes: (_) => [
+        MaterialPageRoute(
+          settings: const RouteSettings(name: '/'),
+          builder: (_) => root,
+        ),
+      ],
       scaffoldMessengerKey: _messenger,
       debugShowCheckedModeBanner: false,
       title: 'Gadget Store',
@@ -96,7 +105,7 @@ class GadgetStoreApp extends StatelessWidget {
       theme: buildAppTheme(Brightness.light),
       darkTheme: buildAppTheme(Brightness.dark),
       themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-      home: startLoggedIn ? const RoleScreen() : const AuthScreen(),
+      routes: {'/': (_) => root},
     );
   }
 }
