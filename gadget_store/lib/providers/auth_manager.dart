@@ -1,4 +1,4 @@
-import 'services/lan_sync.dart';
+import '../services/lan_sync.dart';
 
 import 'dart:math';
 
@@ -10,7 +10,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'services/api_client.dart';
+import '../services/api_client.dart';
 
 class AuthUser {
   final int id;

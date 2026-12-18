@@ -59,8 +59,13 @@ class StoreFlow(unittest.TestCase):
         order.update(total=25.5)
         self.request("orders", buyer, dict(payload, wallet=True), 409)
         self.assertFalse(self.request("orders", courier)["orders"])
+        self.request("wallet", buyer, {"cents": 2000})
+        self.request("bonus", buyer, {"reward": "demo:10"})
+        self.assertEqual(self.request("wallet", buyer)["bonus"], 1000)
         for _ in range(2):
-            self.request("orders", buyer, payload, 201)
+            self.request("orders", buyer, dict(payload, wallet=True), 201)
+        self.assertEqual(self.request("wallet", buyer)["balance"], 450)
+        self.assertEqual(self.request("wallet", buyer)["bonus"], 0)
         self.assertEqual(self.request("catalog")["products"][0]["product"]["stock"], 1)
         orders = self.request("orders", courier)["orders"]
         self.assertEqual(len(orders), 1)

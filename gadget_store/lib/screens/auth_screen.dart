@@ -1,3 +1,5 @@
+import 'server_dialog.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
@@ -5,9 +7,9 @@ import '../services/lan_sync.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../auth_cubit.dart';
+import '../providers/auth_cubit.dart';
 
-import '../auth_manager.dart';
+import '../providers/auth_manager.dart';
 import '../services/api_client.dart';
 import 'role_screen.dart';
 
@@ -46,36 +48,12 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> configureServer() async {
-    var address = lanServerAddress;
-    final selected = await showDialog<String>(
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Адрес сервера магазина'),
-        content: TextFormField(
-          initialValue: address,
-          decoration: const InputDecoration(
-            hintText: 'http://192.168.8.212:8082',
-          ),
-          keyboardType: TextInputType.url,
-          onChanged: (value) => address = value,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, address),
-            child: const Text('Сохранить'),
-          ),
-        ],
-      ),
+      barrierDismissible: false,
+      builder: (_) => const ServerDialog(),
     );
-    if (selected == null) return;
-    final saved = await saveLanServer(selected);
-    if (!saved && mounted) {
-      _showMessage('Укажите адрес вида http://192.168.8.212:8082', Colors.red);
-    }
+    if (mounted && ok == true) setState(() {});
   }
 
   void switchMode() {
@@ -143,6 +121,10 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> submitForm() async {
+    if (lanSyncEnabled && !kIsWeb && lanServerAddress.isEmpty) {
+      await configureServer();
+      return;
+    }
     FocusScope.of(context).unfocus();
 
     final isValid = _formKey.currentState!.validate();
@@ -264,6 +246,20 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (lanSyncEnabled && !kIsWeb)
+                            OutlinedButton.icon(
+                              onPressed: busy ? null : configureServer,
+                              icon: const Icon(Icons.wifi_find),
+                              label: Text(
+                                lanServerAddress.isEmpty
+                                    ? 'Подключить магазин'
+                                    : lanServerAddress,
+                              ),
+                            ),
+                          if (!lanSyncEnabled)
+                            const Text(
+                              'Локальный режим · для общих заказов откройте сайт через START.cmd',
+                            ),
                           Text(
                             isLogin ? 'Вход в магазин' : 'Регистрация',
                             style: const TextStyle(

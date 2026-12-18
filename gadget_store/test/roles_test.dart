@@ -1,7 +1,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:labo567/auth_manager.dart';
-import 'package:labo567/delivery_notices.dart';
+import 'package:labo567/providers/auth_manager.dart';
+import 'package:labo567/providers/delivery_notices.dart';
 import 'package:labo567/models/product.dart';
 import 'package:labo567/providers/seller_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';

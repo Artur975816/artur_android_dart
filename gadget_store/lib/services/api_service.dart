@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+import 'lan_sync.dart';
 import '../models/product.dart';
 import 'api_client.dart';
 
@@ -30,10 +35,18 @@ class ApiService {
 
   Future<List<Product>> _fetchCategory(String slug) async {
     // Query parameter: limit=100 (the API returns only 30 items by default)
-    final data = await requestJson(
-      'GET',
-      apiUri('/products/category/$slug', {'limit': '100'}),
-    );
+    dynamic data;
+    try {
+      data = await requestJson(
+        'GET',
+        apiUri('/products/category/$slug', {'limit': '100'}),
+      );
+    } on ApiException {
+      if (!lanSyncEnabled || !categories.any((c) => c.slug == slug)) rethrow;
+      data = jsonDecode(
+        await rootBundle.loadString('assets/catalog/$slug.json'),
+      );
+    }
     try {
       final items = (data as Map<String, dynamic>)['products'] as List<dynamic>;
       return items

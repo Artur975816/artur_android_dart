@@ -1,3 +1,4 @@
+import '../widgets/server_status.dart';
 import '../services/product_links.dart';
 import 'lan_tools.dart';
 import '../services/lan_sync.dart';
@@ -9,14 +10,14 @@ import 'orders_screen.dart';
 
 import 'package:flutter/foundation.dart';
 
-import '../auth_cubit.dart';
+import '../providers/auth_cubit.dart';
 import 'diary_screen.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/material.dart';
 
-import '../auth_manager.dart';
-import '../cart_manager.dart';
+import '../providers/auth_manager.dart';
+import '../providers/cart_manager.dart';
 import '../models/product.dart';
 import '../services/api_service.dart';
 import '../widgets/product_image.dart';
@@ -193,8 +194,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = context.watch<AuthManager>().user;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gadget Store'),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('Gadget Store'),
+        ),
+        bottom: lanSyncEnabled ? const ServerStatus() : null,
         actions: [
+          IconButton(
+            tooltip: 'Баланс и бонусы',
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const WalletScreen()),
+            ),
+          ),
           if (kIsWeb ||
               (defaultTargetPlatform == TargetPlatform.android ||
                   defaultTargetPlatform == TargetPlatform.iOS))
@@ -260,11 +273,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const PopupMenuDivider(),
-              if (lanSyncEnabled)
-                const PopupMenuItem<String>(
-                  value: 'wallet',
-                  child: Text('Кошелёк'),
-                ),
+              const PopupMenuItem<String>(
+                value: 'wallet',
+                child: Text('Кошелёк и бонусы'),
+              ),
               const PopupMenuItem<String>(
                 value: 'orders',
                 child: Text('Мои заказы'),

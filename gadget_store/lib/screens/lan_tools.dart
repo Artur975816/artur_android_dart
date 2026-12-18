@@ -1,9 +1,11 @@
+import '../services/local_wallet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../auth_manager.dart';
+import '../providers/auth_manager.dart';
 import '../services/api_client.dart';
 import '../services/lan_sync.dart';
 
@@ -32,11 +34,16 @@ class _WalletScreenState extends State<WalletScreen> {
       error = null;
     });
     try {
-      final result = await lanRequest(
-        'wallet',
-        token: token,
-        data: cents == null ? null : {'cents': cents},
-      );
+      final result = !lanSyncEnabled
+          ? await localWallet(
+              context.read<AuthManager>().user!,
+              deposit: cents ?? 0,
+            )
+          : await lanRequest(
+              'wallet',
+              token: token,
+              data: cents == null ? null : {'cents': cents},
+            );
       if (mounted) setState(() => wallet = result);
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -57,7 +64,11 @@ class _WalletScreenState extends State<WalletScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('Демонстрационный баланс'),
+            Text(
+              lanSyncEnabled
+                  ? 'Общий учебный баланс'
+                  : 'Баланс на этом устройстве',
+            ),
             if (wallet != null) ...[
               ListTile(
                 leading: const Icon(Icons.account_balance_wallet_outlined),
@@ -67,7 +78,7 @@ class _WalletScreenState extends State<WalletScreen> {
               Wrap(
                 spacing: 8,
                 children: [
-                  for (final amount in [10, 50, 100])
+                  for (final amount in [10, 50, 100, 500, 1000])
                     FilledButton(
                       onPressed: busy ? null : () => load(amount * 100),
                       child: Text('Пополнить на \$$amount'),
@@ -84,16 +95,20 @@ class _WalletScreenState extends State<WalletScreen> {
               ),
             ],
             const Divider(),
-            const Text('Промокоды и купоны'),
-            for (final (code, discount) in [('ARTUR20', 20), ('WELCOME10', 10)])
-              ListTile(
-                title: Text(code),
-                subtitle: Text(
-                  used.contains(code)
-                      ? 'Использован'
-                      : 'Скидка $discount% на один заказ',
+            if (lanSyncEnabled) const Text('Промокоды и купоны'),
+            if (lanSyncEnabled)
+              for (final (code, discount) in [
+                ('ARTUR20', 20),
+                ('WELCOME10', 10),
+              ])
+                ListTile(
+                  title: Text(code),
+                  subtitle: Text(
+                    used.contains(code)
+                        ? 'Использован'
+                        : 'Скидка $discount% на один заказ',
+                  ),
                 ),
-              ),
           ],
         ),
       ),

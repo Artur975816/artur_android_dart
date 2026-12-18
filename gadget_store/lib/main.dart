@@ -3,7 +3,7 @@ import 'services/lan_sync.dart';
 import 'models/product.dart';
 import 'providers/seller_catalog.dart';
 import 'screens/role_screen.dart';
-import 'delivery_notices.dart';
+import 'providers/delivery_notices.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -11,12 +11,12 @@ import 'package:provider/provider.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'auth_cubit.dart';
-import 'app_theme.dart';
-import 'auth_manager.dart';
-import 'cart_manager.dart';
+import 'providers/auth_cubit.dart';
+import 'theme/app_theme.dart';
+import 'providers/auth_manager.dart';
+import 'providers/cart_manager.dart';
 import 'screens/auth_screen.dart';
-import 'vault_manager.dart';
+import 'providers/vault_manager.dart';
 
 final _messenger = GlobalKey<ScaffoldMessengerState>();
 final _navigator = GlobalKey<NavigatorState>();

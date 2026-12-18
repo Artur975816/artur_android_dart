@@ -1,13 +1,14 @@
+import '../widgets/server_status.dart';
 import 'reviews_screen.dart';
 import '../widgets/product_image.dart';
 import 'lan_tools.dart';
-import '../delivery_notices.dart';
+import '../providers/delivery_notices.dart';
 import '../services/lan_sync.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../auth_manager.dart';
+import '../providers/auth_manager.dart';
 import '../models/product.dart';
 import '../providers/seller_catalog.dart';
 import '../services/api_service.dart';
@@ -53,7 +54,10 @@ class _SellerScreenState extends State<SellerScreen> {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Кабинет продавца'),
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('Кабинет продавца'),
+          ),
           actions: [
             if (lanSyncEnabled)
               IconButton(
@@ -67,11 +71,20 @@ class _SellerScreenState extends State<SellerScreen> {
             if (lanSyncEnabled) const ReceivedReviewsButton(),
             const RoleLogout(),
           ],
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'Карточки'),
-              Tab(text: 'Рейтинг'),
-            ],
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(lanSyncEnabled ? 90 : 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (lanSyncEnabled) const ServerStatus(),
+                const TabBar(
+                  tabs: [
+                    Tab(text: 'Карточки'),
+                    Tab(text: 'Рейтинг'),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         body: TabBarView(

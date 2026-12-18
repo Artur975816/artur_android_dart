@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../cart_manager.dart';
+import '../providers/cart_manager.dart';
 import '../models/product.dart';
 import '../widgets/product_image.dart';
 import 'cart_screen.dart';

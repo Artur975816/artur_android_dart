@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'auth_manager.dart';
-import 'services/api_client.dart';
+import '../services/api_client.dart';
 
 sealed class AuthState extends Equatable {
   const AuthState();

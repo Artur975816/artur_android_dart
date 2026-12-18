@@ -4,7 +4,7 @@ import '../services/api_client.dart';
 
 import 'package:provider/provider.dart';
 
-import '../delivery_notices.dart';
+import '../providers/delivery_notices.dart';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';

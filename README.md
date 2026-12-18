@@ -8,7 +8,20 @@
   <img src="gadget_store/docs/cart.png" width="30%" alt="Корзина с подсчётом суммы">
 </p>
 
-## Быстрый запуск
+## Переносной комплект
+
+В готовом ZIP распакуйте папку целиком и откройте **START.cmd**. Инструкции находятся в [START_HERE.txt](START_HERE.txt). Встроенный Python, собранный веб-клиент и APK входят в переносной архив. В Git хранятся исходники. При запуске из Git команда START.cmd использует установленные Flutter и Python для первой сборки.
+
+Для переноса истории из ZIP на другой ноутбук откройте PowerShell в распакованной папке и выполните команды ниже. Они создадут отдельную рабочую папку рядом с комплектом. Для отправки нужна авторизация GitHub.
+
+```powershell
+git clone -b 36 .\transfer\branch-36.bundle ..\Store-source
+cd ..\Store-source
+git remote set-url origin https://github.com/Artur975816/artur_android_dart.git
+git push -u origin 36
+```
+
+## Быстрый запуск на одном устройстве
 
 ```sh
 cd gadget_store

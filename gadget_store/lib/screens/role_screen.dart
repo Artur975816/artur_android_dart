@@ -1,12 +1,13 @@
+import '../widgets/server_status.dart';
 import 'reviews_screen.dart';
 import '../services/lan_sync.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../auth_cubit.dart';
-import '../auth_manager.dart';
-import '../delivery_notices.dart';
+import '../providers/auth_cubit.dart';
+import '../providers/auth_manager.dart';
+import '../providers/delivery_notices.dart';
 import 'auth_screen.dart';
 import 'delivery_screen.dart';
 import 'home_screen.dart';
@@ -80,7 +81,11 @@ class _CourierScreenState extends State<CourierScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Кабинет курьера'),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('Кабинет курьера'),
+        ),
+        bottom: lanSyncEnabled ? const ServerStatus() : null,
         actions: [
           if (lanSyncEnabled) const ReceivedReviewsButton(),
           const RoleLogout(),
@@ -125,11 +130,18 @@ class _CourierScreenState extends State<CourierScreen> {
                   Text(
                     history
                         ? 'Завершённых доставок пока нет'
+                        : store.connected == false
+                        ? 'Нет связи с сервером'
                         : 'Ждём новые заказы',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   if (!history && lanSyncEnabled)
-                    const Text('Список обновляется автоматически'),
+                    Text(
+                      store.connected == false
+                          ? 'Проверьте адрес ПК и общую сеть.'
+                          : 'Здесь появятся свободные заказы и ваши доставки. Обновление каждые 2 секунды.',
+                      textAlign: TextAlign.center,
+                    ),
                 ],
               ),
             ),

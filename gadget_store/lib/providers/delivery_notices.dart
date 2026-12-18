@@ -1,7 +1,7 @@
 import 'cart_manager.dart';
-import 'services/api_client.dart';
-import 'services/lan_sync.dart';
-import 'services/delivery_service.dart';
+import '../services/api_client.dart';
+import '../services/lan_sync.dart';
+import '../services/delivery_service.dart';
 
 import 'dart:convert';
 
@@ -142,6 +142,7 @@ class DeliveryNotices extends ChangeNotifier {
   }
 
   void _sessionChanged() {
+    connected = null;
     _remote.clear();
     _sellers.clear();
     _reviews.clear();
@@ -153,34 +154,47 @@ class DeliveryNotices extends ChangeNotifier {
     unawaited(_refreshSafely());
   }
 
+  bool? connected;
+  int _sequence = 0;
+  int _completed = 0;
   Future<void> _refreshSafely() async {
     final token = _auth?.accessToken;
+    if (token == null) return;
+    final sequence = ++_sequence;
+    bool ok = false;
     try {
-      await _refreshRemote();
+      await _refreshRemote(sequence);
+      ok = true;
     } on ApiException catch (e) {
       // A late response from a previous account must not log out a new user.
-      if (e.statusCode == 401 && token != null && token == _auth?.accessToken) {
+      if (e.statusCode == 401 && token == _auth?.accessToken) {
         await _auth!.clearSession();
         _onExpired?.call();
       }
     } catch (_) {
       // The next poll retries if the LAN server is temporarily unavailable.
+    } finally {
+      if (sequence > _completed && token == _auth?.accessToken) {
+        _completed = sequence;
+        if (connected != ok) {
+          connected = ok;
+          notifyListeners();
+        }
+      }
     }
   }
 
-  Future<void> _refreshRemote() async {
+  Future<void> _refreshRemote(int sequence) async {
     final auth = _auth;
     final user = auth?.user;
     final token = auth?.accessToken;
     if (user == null || token == null) return;
     final response = await lanRequest('orders', token: token);
-    if (_auth?.accessToken != token) return;
+    if (_auth?.accessToken != token || sequence < _completed) return;
     final snapshot = jsonEncode(response);
     if (_remoteSnapshot == snapshot && _remoteToken == token) return;
     final prefs = await SharedPreferences.getInstance();
-    if (_auth?.accessToken != token) return;
-    _remoteSnapshot = snapshot;
-    _remoteToken = token;
+    if (_auth?.accessToken != token || sequence < _completed) return;
     _remote.clear();
     _sellers.clear();
     _reviews.clear();
@@ -206,6 +220,8 @@ class DeliveryNotices extends ChangeNotifier {
         _schedule(_key(user), order.address, deadline, id: 'lan_seen:$id');
       }
     }
+    _remoteSnapshot = snapshot;
+    _remoteToken = token;
     notifyListeners();
   }
 

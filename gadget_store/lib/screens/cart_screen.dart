@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../cart_manager.dart';
+import '../providers/cart_manager.dart';
 import '../providers/seller_catalog.dart';
 import '../widgets/product_image.dart';
 import 'checkout_screen.dart';

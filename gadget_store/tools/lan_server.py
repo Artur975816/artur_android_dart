@@ -10,6 +10,7 @@ import sqlite3
 import ipaddress
 import socket
 import time
+import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -327,9 +328,26 @@ def initialize(database):
                     "Customer", "Student", "student@narxoz.kz"))
 
 
+def discovery():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            sock.bind(("", 8083))
+        except OSError:
+            print("Discovery unavailable. Enter the PC address manually.", flush=True)
+            return
+        while True:
+            try:
+                message, peer = sock.recvfrom(64)
+                if message == b"FIND_GADGET_STORE_36" and ipaddress.ip_address(peer[0]).is_private:
+                    sock.sendto(b"GADGET_STORE_36", peer)
+            except ConnectionResetError:
+                continue
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--open-browser", action="store_true")
     parser.add_argument("--port", default=8082, type=int)
     parser.add_argument("--database", required=True, type=Path)
     args = parser.parse_args()
@@ -339,13 +357,18 @@ def main():
         parser.error(f"Missing web build at {root}")
     with ThreadingHTTPServer((args.bind, args.port), partial(Handler, directory=str(root))) as server:
         server.database = args.database
+        if args.bind == "0.0.0.0" and args.port == 8082:
+            threading.Thread(target=discovery, daemon=True).start()
         print(f"PC: http://127.0.0.1:{args.port}/Artur777/", flush=True)
         addresses = {result[4][0] for result in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
         for address in sorted(addresses):
             ip = ipaddress.ip_address(address)
             if ip.is_private and not ip.is_loopback and not ip.is_link_local:
                 print(f"Phone: http://{address}:{args.port}/Artur777/", flush=True)
-        print("Keep this window open. Press Ctrl+C to stop.", flush=True)
+        print("APK: Find server or enter the IPv4 shown above. Keep this window open.", flush=True)
+        if args.open_browser:
+            import webbrowser
+            webbrowser.open(f"http://127.0.0.1:{args.port}/")
         try:
             server.serve_forever()
         except KeyboardInterrupt:

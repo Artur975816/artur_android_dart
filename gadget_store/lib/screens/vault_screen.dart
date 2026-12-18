@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../vault_manager.dart';
+import '../providers/vault_manager.dart';
 
 /// Lab 11: "Offline-First Notes & Settings Vault" (single responsive screen).
 class VaultScreen extends StatefulWidget {

@@ -1,12 +1,13 @@
+import '../services/local_wallet.dart';
 import 'lan_tools.dart';
 import '../services/api_client.dart';
 import '../services/lan_sync.dart';
 
 import 'package:provider/provider.dart';
 
-import '../auth_manager.dart';
-import '../cart_manager.dart';
-import '../delivery_notices.dart';
+import '../providers/auth_manager.dart';
+import '../providers/cart_manager.dart';
+import '../providers/delivery_notices.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -58,7 +59,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final expiry = TextEditingController();
   final code = TextEditingController();
   final promo = TextEditingController();
-  bool get paysWithWallet => lanSyncEnabled && widget.wallet;
+  bool get paysWithWallet => widget.wallet;
   bool busy = false;
   String? error;
 
@@ -128,6 +129,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         );
       }
       if (owner != null) {
+        if (!lanSyncEnabled && paysWithWallet) {
+          await localWallet(owner, pay: (widget.total * 100).round());
+        }
         await notices!.addOrder(
           owner,
           order,

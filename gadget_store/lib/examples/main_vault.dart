@@ -1,11 +1,11 @@
 // Standalone entry point for Lab 11 defense (single-screen app):
-//   flutter run -t lib/main_vault.dart
+//   flutter run -t lib/examples/main_vault.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'app_theme.dart';
-import 'screens/vault_screen.dart';
-import 'vault_manager.dart';
+import '../theme/app_theme.dart';
+import '../screens/vault_screen.dart';
+import '../providers/vault_manager.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

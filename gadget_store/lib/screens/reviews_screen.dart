@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../auth_manager.dart';
-import '../delivery_notices.dart';
+import '../providers/auth_manager.dart';
+import '../providers/delivery_notices.dart';
 import '../services/lan_sync.dart';
 
 class WriteReviewsScreen extends StatelessWidget {

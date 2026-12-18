@@ -17,17 +17,32 @@ Future<void> restoreLanServer() async {
 }
 
 Future<bool> saveLanServer(String address) async {
-  final uri = Uri.tryParse(address.trim());
+  final input = address.trim();
+  final uri = Uri.tryParse(input.contains('://') ? input : 'http://$input');
   if (uri == null ||
       !['http', 'https'].contains(uri.scheme) ||
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty) {
     return false;
   }
-  final prefs = await SharedPreferences.getInstance();
-  if (!await prefs.setString(_serverKey, uri.origin)) return false;
-  lanServerAddress = uri.origin;
-  return true;
+  try {
+    final server = uri.hasPort || input.contains('://')
+        ? uri
+        : uri.replace(port: 8082);
+    final response = await http
+        .get(server.resolve('/api/catalog'))
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200 ||
+        jsonDecode(response.body)['products'] is! List) {
+      return false;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setString(_serverKey, server.origin)) return false;
+    lanServerAddress = server.origin;
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 Future<Map<String, dynamic>> lanRequest(
@@ -58,6 +73,8 @@ Future<Map<String, dynamic>> lanRequest(
   } on ApiException {
     rethrow;
   } catch (_) {
-    throw const ApiException('LAN server unavailable');
+    throw ApiException(
+      'Нет связи с ${base.host}. Проверьте сервер и общую сеть.',
+    );
   }
 }

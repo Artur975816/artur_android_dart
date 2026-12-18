@@ -3,7 +3,7 @@ import '../services/lan_sync.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../auth_manager.dart';
+import '../providers/auth_manager.dart';
 
 import 'dart:math';
 
@@ -47,7 +47,20 @@ class _BirdGameScreenState extends State<BirdGameScreen>
       return;
     }
     rewards = SharedPreferences.getInstance().then((prefs) {
-      if (mounted) setState(() => balance = prefs.getInt(walletKey!) ?? 0);
+      final spent = int.parse(
+        prefs
+                .getStringList(
+                  'wallet_cents:${walletKey!.substring('bonus_dollars:'.length)}',
+                )
+                ?.last ??
+            '0',
+      );
+      if (mounted) {
+        setState(
+          () =>
+              balance = ((prefs.getInt(walletKey!) ?? 0) * 100 - spent) ~/ 100,
+        );
+      }
     });
   }
 
@@ -74,7 +87,7 @@ class _BirdGameScreenState extends State<BirdGameScreen>
           if (!await prefs.setInt(key, updated)) {
             throw StateError('Bonus save failed');
           }
-          if (mounted) setState(() => balance = updated);
+          if (mounted) setState(() => balance = (balance ?? 0) + 10);
         })
         .catchError((Object error) {
           if (mounted) {

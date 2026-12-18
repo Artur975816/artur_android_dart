@@ -9,9 +9,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:labo567/auth_manager.dart';
-import 'package:labo567/auth_cubit.dart';
-import 'package:labo567/cart_manager.dart';
+import 'package:labo567/providers/auth_manager.dart';
+import 'package:labo567/providers/auth_cubit.dart';
+import 'package:labo567/providers/cart_manager.dart';
 import 'package:labo567/models/product.dart';
 import 'package:labo567/services/diary_store.dart';
 
